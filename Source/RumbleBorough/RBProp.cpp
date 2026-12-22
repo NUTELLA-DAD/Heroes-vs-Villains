@@ -1,0 +1,107 @@
+#include "RBProp.h"
+#include "Components/BoxComponent.h"
+#include "Components/StaticMeshComponent.h"
+#include "RBArt.h"
+#include "Rules/RBTraffic.h"
+
+ARBProp::ARBProp()
+{
+	PrimaryActorTick.bStartWithTickEnabled = false; // hundreds of these stand still all day
+	Hull->SetCollisionProfileName(TEXT("BlockAllDynamic"));
+}
+
+void ARBProp::Assemble(ERBProp InKind, const FLinearColor& Color)
+{
+	Kind = InKind;
+	using namespace RBArt;
+	const FLinearColor Iron(0.05f, 0.2f, 0.17f), Bark(0.3f, 0.17f, 0.09f), Leaf(0.2f, 0.52f, 0.1f), Leaf2(0.38f, 0.68f, 0.14f);
+	// Parts are placed relative to the hull's middle; Floor is where the prop meets the ground.
+	const double Tall = Kind == ERBProp::Lamp ? 560 : Kind == ERBProp::Signal ? 620 : Kind == ERBProp::Tree ? 300 : Kind == ERBProp::Sign ? 270 : 90;
+	const double Wide = Kind == ERBProp::Planter ? 110 : Kind == ERBProp::Bin ? 70 : 40;
+	const double Floor = -Tall * 0.5;
+	Hull->SetBoxExtent(FVector(Wide * 0.5, Wide * 0.5, Tall * 0.5));
+	AddActorWorldOffset(FVector(0, 0, Tall * 0.5));
+
+	switch (Kind)
+	{
+	case ERBProp::Tree:
+		Part(this, Hull, EShape::Cylinder, FVector(0, 0, Floor + 130), FVector(34, 34, 260), Bark);
+		Part(this, Hull, EShape::Sphere, FVector(0, 0, Floor + 330), FVector(270, 270, 210), Leaf);
+		Part(this, Hull, EShape::Sphere, FVector(60, 50, Floor + 410), FVector(190, 190, 160), Leaf2);
+		Part(this, Hull, EShape::Sphere, FVector(-65, -40, Floor + 400), FVector(180, 180, 150), Leaf2);
+		break;
+	case ERBProp::Lamp:
+		Part(this, Hull, EShape::Cylinder, FVector(0, 0, Floor + 30), FVector(46, 46, 60), Iron);
+		Part(this, Hull, EShape::Cylinder, FVector(0, 0, Floor + 280), FVector(16, 16, 560), Iron);
+		Part(this, Hull, EShape::Cylinder, FVector(50, 0, Floor + 555), FVector(11, 11, 110), Iron, FRotator(90, 0, 0));
+		Part(this, Hull, EShape::Cone, FVector(105, 0, Floor + 540), FVector(66, 66, 40), Iron);
+		Part(this, Hull, EShape::Sphere, FVector(105, 0, Floor + 514), FVector(40, 40, 40), FLinearColor(1.f, 0.9f, 0.55f));
+		Part(this, Hull, EShape::Cube, FVector(0, 42, Floor + 360), FVector(6, 62, 150), Color);
+		break;
+	case ERBProp::Signal:
+		Part(this, Hull, EShape::Cylinder, FVector(0, 0, Floor + 35), FVector(56, 56, 70), Iron);
+		Part(this, Hull, EShape::Cylinder, FVector(0, 0, Floor + 310), FVector(20, 20, 620), Iron);
+		Part(this, Hull, EShape::Cylinder, FVector(190, 0, Floor + 600), FVector(13, 13, 390), Iron, FRotator(90, 0, 0));
+		Part(this, Hull, EShape::Cube, FVector(370, 0, Floor + 530), FVector(54, 54, 140), FLinearColor(0.95f, 0.6f, 0.03f));
+		for (const double Side : { -1.0, 1.0 })
+		{
+			Lamps.Add(Part(this, Hull, EShape::Sphere, FVector(370, 26 * Side, Floor + 572), FVector(34, 16, 34), FLinearColor(0.85f, 0.06f, 0.05f)));
+			Lamps.Add(Part(this, Hull, EShape::Sphere, FVector(370, 26 * Side, Floor + 530), FVector(34, 16, 34), FLinearColor(0.25f, 0.17f, 0.02f)));
+			Lamps.Add(Part(this, Hull, EShape::Sphere, FVector(370, 26 * Side, Floor + 488), FVector(34, 16, 34), FLinearColor(0.05f, 0.5f, 0.14f)));
+		}
+		break;
+	case ERBProp::Sign:
+		Part(this, Hull, EShape::Cylinder, FVector(0, 0, Floor + 130), FVector(9, 9, 260), FLinearColor(0.5f, 0.52f, 0.55f));
+		// Two squares a quarter turn apart read as a stop sign.
+		Part(this, Hull, EShape::Cube, FVector(7, 0, Floor + 232), FVector(4, 68, 68), FLinearColor(0.75f, 0.04f, 0.04f));
+		Part(this, Hull, EShape::Cube, FVector(7, 0, Floor + 232), FVector(4, 68, 68), FLinearColor(0.75f, 0.04f, 0.04f), FRotator(0, 0, 45));
+		Part(this, Hull, EShape::Cube, FVector(10, 0, Floor + 232), FVector(3, 56, 14), FLinearColor(0.95f, 0.95f, 0.92f));
+		break;
+	case ERBProp::Planter:
+		Part(this, Hull, EShape::Cube, FVector(0, 0, Floor + 30), FVector(110, 110, 60), FLinearColor(0.6f, 0.55f, 0.46f));
+		Part(this, Hull, EShape::Sphere, FVector(0, 0, Floor + 80), FVector(120, 120, 84), Leaf2);
+		break;
+	default:
+		Part(this, Hull, EShape::Cylinder, FVector(0, 0, Floor + 42), FVector(62, 62, 84), Iron);
+		Part(this, Hull, EShape::Cylinder, FVector(0, 0, Floor + 86), FVector(72, 72, 10), Iron);
+		break;
+	}
+}
+
+void ARBProp::ShowSignal(double Time)
+{
+	if (Lamps.Num() == 0 || bLoose) return;
+	// It hangs over the road it faces, and speaks to the traffic along that road: a quarter turn from its arm.
+	const FVector Over = GetActorTransform().TransformPosition(FVector(480, 600, 0));
+	const int32 Dir = (FMath::RoundToInt32(GetActorRotation().Yaw / 90.0) + 5) % 4;
+	const bool bGreen = RB::IsGreen(FMath::RoundToInt32(Over.X / RB::RoadPitch), FMath::RoundToInt32(Over.Y / RB::RoadPitch), Dir, Time);
+	const int32 Now = bGreen ? 2 : 0;
+	if (Now == Lit) return;
+	Lit = Now;
+	static const FLinearColor Bright[] = { {1.f, 0.05f, 0.03f}, {1.f, 0.6f, 0.05f}, {0.1f, 1.f, 0.25f} };
+	for (int32 I = 0; I < Lamps.Num(); ++I) Lamps[I]->SetMaterial(0, RBArt::Paint(I % 3 == Lit ? Bright[I % 3] : Bright[I % 3] * 0.2f));
+}
+
+void ARBProp::Loosen()
+{
+	if (bLoose) return;
+	bLoose = true;
+	Hull->SetCollisionProfileName(TEXT("PhysicsActor"));
+	Hull->SetMassOverrideInKg(NAME_None, 150.f, true);
+}
+
+void ARBProp::KnockLoose(const FVector& Velocity)
+{
+	if (!CanBeLifted()) return; // it is in someone's hands
+	Loosen();
+	Hull->SetSimulatePhysics(true);
+	SetLifeSpan(30.f);
+	Hull->SetPhysicsLinearVelocity(Velocity);
+	Hull->SetPhysicsAngularVelocityInDegrees(FMath::VRand() * 200.0);
+}
+
+void ARBProp::LetGoBy(ARBCharacter* By, const FVector& Velocity)
+{
+	Super::LetGoBy(By, Velocity);
+	SetLifeSpan(40.f);
+}

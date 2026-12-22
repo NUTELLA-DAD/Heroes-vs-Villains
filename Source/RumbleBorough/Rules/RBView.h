@@ -1,0 +1,48 @@
+#pragma once
+
+// How the camera answers the player. No engine dependency, so it is tested in Tests/view_test.cpp.
+
+#include <algorithm>
+#include <cmath>
+
+namespace RB
+{
+	// What the player can change while playing. Kept between games.
+	struct FViewChoice
+	{
+		float Speed = 1.f;     // of the mouse and right stick
+		bool bInvert = false;  // up and down
+		float Distance = 540.f;
+
+		void Faster(int Steps) { Speed = std::clamp(std::round((Speed + 0.1f * static_cast<float>(Steps)) * 10.f) / 10.f, 0.2f, 4.f); }
+		void Closer(int Steps) { Distance = std::clamp(Distance - 60.f * static_cast<float>(Steps), 300.f, 1020.f); }
+	};
+
+	constexpr double LowestPitch = -72.0, HighestPitch = 50.0;
+	inline double TurnPitch(double Now, double By)
+	{
+		Now = std::remainder(Now, 360.0);
+		return std::clamp(Now + By, LowestPitch, HighestPitch);
+	}
+
+	// A stick rests anywhere inside its dead zone, turns gently when nudged, and fast when pushed all the way.
+	inline float StickCurve(float Value)
+	{
+		constexpr float Dead = 0.18f;
+		const float Push = (std::min(1.f, std::abs(Value)) - Dead) / (1.f - Dead);
+		return Push <= 0.f ? 0.f : std::copysign(Push * Push, Value);
+	}
+
+	// Comes in quickly when a wall is in the way, and drifts back out, so passing a lamp or corner never makes it jump.
+	inline float FollowDistance(float Now, float Wanted, float Dt)
+	{
+		const float Rate = Wanted < Now ? 22.f : 3.5f;
+		return Now + (Wanted - Now) * (1.f - std::exp(-Rate * Dt));
+	}
+
+	// A smooth rumble instead of a jump every frame. Strength 0 to 1, result in centimetres.
+	inline double Rumble(double Seconds, float Strength, int Axis)
+	{
+		return 16.0 * Strength * Strength * (std::sin(Seconds * (41.0 + 9.0 * Axis) + Axis) * 0.65 + std::sin(Seconds * (67.0 - 11.0 * Axis)) * 0.35);
+	}
+}

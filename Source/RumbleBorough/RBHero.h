@@ -1,0 +1,262 @@
+#pragma once
+
+#include "CoreMinimal.h"
+#include "RBCharacter.h"
+#include "RBGrip.h"
+#include "Rules/RBLine.h"
+#include "RBHero.generated.h"
+
+class ARBNpc;
+class ARBTether;
+class UCameraComponent;
+class USpringArmComponent;
+
+// Shared hero behaviour: camera, movement, melee, rescuing people, and following along when not being played.
+UCLASS(Abstract)
+class ARBHero : public ARBCharacter
+{
+	GENERATED_BODY()
+
+public:
+	ARBHero();
+	virtual void Tick(float DeltaSeconds) override;
+	virtual void OnKnockedOut(AActor* Source) override;
+	virtual bool GoThrough(const ARBPortal* In, const FVector& Exit, double Yaw, const FVector& Velocity) override;
+
+	void Drive(const FRBInput& Input, float DeltaSeconds);
+	bool IsPlayed() const;
+	FVector AimDirection() const;
+	FVector AimPoint(float Range, FHitResult* OutHit = nullptr) const;
+
+	FString Controls;
+	FString Blurb;
+
+protected:
+	virtual void UsePowers(const FRBInput& Input, float DeltaSeconds) {}
+	// Getting around, which works with full hands; powers need them empty.
+	virtual void Travel(const FRBInput& Input) {}
+	virtual void PartnerMove() {}
+	virtual void Companion(float DeltaSeconds);
+	// Which button throws the light blows. The left one, unless a hero needs it for something else.
+	virtual bool PunchPressed(const FRBInput& Input) const { return Input.bPrimaryPressed; }
+	virtual bool PunchHeld(const FRBInput& Input) const { return Input.bPrimary; }
+	virtual bool SmashesThings() const override { return IsPlayed(); }
+	virtual bool PullsPunches() const override { return !IsPlayed(); }
+	// How much of the fight this hero should take on when someone else is being played.
+	bool ShouldAssist(const ARBCharacter* Foe) const;
+	void FaceAim();
+	void Say(const FString& Text);
+
+	template <class T> T* Teammate() const;
+
+	UPROPERTY() TObjectPtr<USpringArmComponent> Boom;
+	UPROPERTY() TObjectPtr<UCameraComponent> Camera;
+	float RunSpeed = 750.f;
+
+private:
+	void HelpNearby(float DeltaSeconds);
+	void FightWith(const FRBInput& Input, float DeltaSeconds);
+	void JumpWith(const FRBInput& Input, float DeltaSeconds);
+
+	float PunchHeldFor = 0.f;
+	float OffGround = 0.f;
+	float JumpWanted = 0.f;
+	bool bRising = false;
+	float ZoomOut = 0.f;
+	float AssistIn = 0.f;
+	TWeakObjectPtr<ARBCharacter> Assisting;
+	void Follow(float DeltaSeconds);
+
+	TArray<TWeakObjectPtr<ARBNpc>> Riders;
+	int32 CameraCut = 0;
+	float RoomCheckIn = 0.f;
+	bool bIndoors = false;
+	float ShoulderUp = 110.f;
+	// How much of the way back the camera is; 1 unless something is behind it.
+	float Nearness = 1.f;
+	float LastNearness = 1.f;
+	float HelpProgress = 0.f;
+	float ReviveIn = 0.f;
+};
+
+// The heavy. Slams scale with how far she fell; can pick up Latch's line, or a car.
+UCLASS()
+class ARBQuarry : public ARBHero
+{
+	GENERATED_BODY()
+public:
+	ARBQuarry();
+	void SwingLine(ARBTether* Line);
+	// Drops her out of the sky onto a spot, as a slam.
+	void RideUpdraft(const FVector& Target);
+	// The next landing is a slam, however she got up there.
+	void BraceToSlam() { bSlamming = true; }
+protected:
+	virtual void BuildBody() override;
+	virtual bool PunchPressed(const FRBInput& Input) const override { return Input.bPrimaryPressed && !Tether.IsValid(); }
+	virtual void UsePowers(const FRBInput& Input, float DeltaSeconds) override;
+	virtual void PartnerMove() override;
+	virtual void OnHeavyLanding(float FallHeight) override;
+private:
+	TWeakObjectPtr<ARBTether> Tether;
+	bool bSlamming = false;
+};
+
+// The cable runner. Swings from buildings and hooks people and cars.
+UCLASS()
+class ARBLatch : public ARBHero
+{
+	GENERATED_BODY()
+public:
+	ARBLatch();
+	ARBTether* FireLine(AActor* Target);
+protected:
+	virtual void BuildBody() override;
+	virtual void UsePowers(const FRBInput& Input, float DeltaSeconds) override;
+	virtual void PartnerMove() override;
+	virtual void Companion(float DeltaSeconds) override;
+	virtual void OnKnockedOut(AActor* Source) override;
+	virtual bool GoThrough(const ARBPortal* In, const FVector& Exit, double Yaw, const FVector& Velocity) override;
+private:
+	// Finds the best place to swing from: under the crosshair if it will do, otherwise the best corner ahead and above.
+	bool FindHook(const FVector& Ahead, FVector& OutHook) const;
+	void Hang(const FVector& At);
+	void LetGo(bool bJump);
+	void Swing(const FRBInput& Input, float DeltaSeconds);
+	void DrawCable();
+	virtual void Travel(const FRBInput& Input) override { if (!Grip->IsEmpty() || Talent) LetGo(false); }
+
+	UPROPERTY() TObjectPtr<UStaticMeshComponent> Cable;
+	TWeakObjectPtr<ARBTether> Tether;
+	FVector Hook = FVector::ZeroVector;
+	RB::FLine Line;
+	FVector Asked = FVector::ZeroVector; // the speed given to the engine last frame
+	float SearchIn = 0.f;
+	float LineOut = 0.f; // how much of the cable has shot out so far, 0 to 1
+	bool bHooked = false;
+};
+
+// The leader. Strong enough to lift cars, with a tall shield that blocks hits, bounces beams and can be thrown. Directs the police.
+UCLASS()
+class ARBHero1 : public ARBHero
+{
+	GENERATED_BODY()
+public:
+	ARBHero1();
+	virtual void Tick(float DeltaSeconds) override;
+	virtual bool IsMirrorUp() const override { return bMirror || AssistLeft > 0.f; }
+	virtual FVector MirrorDirection(const FVector& Incoming) const override;
+	virtual void TakeHit(float Amount, const FVector& Launch, AActor* Source, bool bBouncedBeam) override;
+	void HoldMirrorFor(float Seconds) { AssistLeft = Seconds; }
+protected:
+	virtual void BuildBody() override;
+	virtual void UsePowers(const FRBInput& Input, float DeltaSeconds) override;
+	virtual void PartnerMove() override;
+	virtual void Companion(float DeltaSeconds) override;
+private:
+	void ThrowMirror();
+	void CommandPolice();
+	UPROPERTY() TObjectPtr<USceneComponent> Mirror;
+	float Raised = 0.f;
+	float ThrowIn = 0.f;
+	float AssistLeft = 0.f;
+	bool bMirror = false;
+};
+
+// The flyer. Fires a solar beam that Leader can bounce.
+UCLASS()
+class ARBKite : public ARBHero
+{
+	GENERATED_BODY()
+public:
+	ARBKite();
+	void BeamAtFor(ARBCharacter* Friend, float Seconds) { BeamFriend = Friend; AssistLeft = Seconds; }
+protected:
+	virtual void BuildBody() override;
+	virtual bool PunchPressed(const FRBInput& Input) const override { return Input.bCommandPressed; }
+	virtual bool PunchHeld(const FRBInput& Input) const override { return false; }
+	virtual void UsePowers(const FRBInput& Input, float DeltaSeconds) override;
+	virtual void Travel(const FRBInput& Input) override;
+	virtual void PartnerMove() override;
+	virtual void Companion(float DeltaSeconds) override;
+private:
+	void Beam(const FVector& Dir, float Power);
+	TWeakObjectPtr<ARBCharacter> BeamFriend;
+	float AssistLeft = 0.f;
+	float BeamIn = 0.f;
+	float DashIn = 0.f;
+	float NovaIn = 0.f;
+};
+
+// The weather-caster. Calls lightning, which runs along Latch's cable, and lifts friends and foes on an updraft.
+UCLASS()
+class ARBSquall : public ARBHero
+{
+	GENERATED_BODY()
+public:
+	ARBSquall();
+protected:
+	virtual void BuildBody() override;
+	virtual void UsePowers(const FRBInput& Input, float DeltaSeconds) override;
+	virtual void PartnerMove() override;
+private:
+	void CallLightning(const FVector& At);
+	void Updraft(const FVector& At);
+	float BoltIn = 0.f;
+	float GustIn = 0.f;
+};
+
+// The portal wizard. Opens a linked pair on any surface, and holds one up as a shield that sends shots out of the other.
+UCLASS()
+class ARBKnox : public ARBHero
+{
+	GENERATED_BODY()
+public:
+	ARBKnox();
+	virtual void OnKnockedOut(AActor* Source) override;
+protected:
+	virtual void BuildBody() override;
+	virtual bool PunchPressed(const FRBInput& Input) const override { return Input.bCommandPressed; }
+	virtual bool PunchHeld(const FRBInput& Input) const override { return false; }
+	virtual void UsePowers(const FRBInput& Input, float DeltaSeconds) override;
+	virtual void PartnerMove() override;
+	virtual void Companion(float DeltaSeconds) override;
+private:
+	void OpenAtAim(int32 Which);
+	void OpenAt(int32 Which, const FVector& At, const FVector& Out, bool bOnSurface);
+	void HoldShield();
+	void LowerShield();
+	void ClosePair();
+	// Blue, then orange.
+	TWeakObjectPtr<ARBPortal> Ends[2];
+	bool bShield = false;
+	float CastIn = 0.f;
+};
+
+// Three heroes who each wear one of the powers in RBPower.h. Anyone else can be given one too; see the README.
+UCLASS()
+class ARBMagnet : public ARBHero
+{
+	GENERATED_BODY()
+
+public:
+	ARBMagnet();
+};
+
+UCLASS()
+class ARBFrost : public ARBHero
+{
+	GENERATED_BODY()
+
+public:
+	ARBFrost();
+};
+
+UCLASS()
+class ARBGiant : public ARBHero
+{
+	GENERATED_BODY()
+
+public:
+	ARBGiant();
+};

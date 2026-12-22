@@ -1,0 +1,11 @@
+# Made by Unreal and Visual Studio; all of it can be built or imported again
+Binaries/
+Intermediate/
+Saved/
+DerivedDataCache/
+Content/
+.vs/
+*.sln
+*.slnx
+*.VC.db
+__pycache__/
