@@ -601,6 +601,8 @@ void ARBBuilding::LightRooms()
 	}
 }
 
+bool ARBBuilding::IsShell(const UPrimitiveComponent* Part) { return Part && Part->CastShadow && Cast<ARBBuilding>(Part->GetOwner()); }
+
 bool ARBBuilding::IsInside(const FVector& At) const
 {
 	const FVector Local = At - GetActorLocation();

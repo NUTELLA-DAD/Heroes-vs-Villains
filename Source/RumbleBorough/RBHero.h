@@ -85,6 +85,7 @@ private:
 	TWeakObjectPtr<ARBCharacter> Assisting;
 	bool bFollowing = true; // on the way to the leader, rather than standing by
 	void Follow(float DeltaSeconds);
+	virtual void CalcCamera(float DeltaTime, FMinimalViewInfo& OutResult) override;
 
 	TArray<TWeakObjectPtr<ARBNpc>> Riders;
 	int32 CameraCut = 0;

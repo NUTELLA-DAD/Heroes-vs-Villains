@@ -361,6 +361,25 @@ void ARBHero::Follow(float DeltaSeconds)
 	Camera->SetFieldOfView(85.f + 13.f * ZoomOut);
 }
 
+// Follow eases the camera in from where the hero is, but it trails behind a fast one and could be dragged through a wall.
+// So the last word is had here, once everything has moved: it never gets past the outside of a building or a bridge.
+void ARBHero::CalcCamera(float DeltaTime, FMinimalViewInfo& OutResult)
+{
+	Super::CalcCamera(DeltaTime, OutResult);
+	const FVector From = GetActorLocation() + FVector(0, 0, 45.0 * GetActorScale3D().X);
+	TArray<FHitResult> Hits;
+	GetWorld()->SweepMultiByObjectType(Hits, From, OutResult.Location, FQuat::Identity, FCollisionObjectQueryParams(ECC_WorldStatic), FCollisionShape::MakeSphere(16.f), FCollisionQueryParams());
+	double Free = FVector::Dist(From, OutResult.Location);
+	const FVector Back = (OutResult.Location - From).GetSafeNormal();
+	for (const FHitResult& Hit : Hits)
+	{
+		// Pressed right up against it already: there is nowhere to go.
+		if (Hit.bStartPenetrating || !(ARBBuilding::IsShell(Hit.GetComponent()) || Cast<ARBBridge>(Hit.GetActor()))) continue;
+		Free = FMath::Min(Free, static_cast<double>(Hit.Distance));
+	}
+	OutResult.Location = From + Back * Free;
+}
+
 void ARBHero::Recover()
 {
 	bOut = false;

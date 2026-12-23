@@ -1,10 +1,12 @@
 #include "RBReel.h"
 #include "Camera/CameraComponent.h"
+#include "Camera/PlayerCameraManager.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
 #include "GameFramework/CharacterMovementComponent.h"
 #include "Misc/CommandLine.h"
 #include "Misc/Parse.h"
+#include "RBBuilding.h"
 #include "RBCity.h"
 #include "RBCombat.h"
 #include "RBGameMode.h"
@@ -57,7 +59,7 @@ void ARBReel::Begin(int32 Next)
 	Taps = BestCombo = Hooks = 0;
 	TopSpeed = Crawled = Highest = 0.0;
 	bFlung = false;
-	Hidden = LastRise = 0.0;
+	Hidden = LastRise = Blinded = 0.0;
 	ARBPlayerController* PC = Cast<ARBPlayerController>(GetWorld()->GetFirstPlayerController());
 	ARBGameMode* Mode = GetWorld()->GetAuthGameMode<ARBGameMode>();
 	if (!PC || !Mode) return;
@@ -114,8 +116,8 @@ void ARBReel::Report()
 	if (Scene < 0 || Scene >= SceneCount || !Star.IsValid()) return;
 	int32 Down = 0;
 	for (const TWeakObjectPtr<ARBNpc>& One : Crew) Down += !One.IsValid() || One->IsOut();
-	UE_LOG(LogRBReel, Display, TEXT("Result of %s: %d blows thrown, best combo %d hits, %d of %d enemies down, health %.0f of %.0f, %d hooks, top speed %.0f cm/s, travelled %.0f cm"),
-		Names[Scene], Star->GetBlowCount() - Blows, BestCombo, Down, Crew.Num(), Star->Health, Star->MaxHealth, Hooks, TopSpeed, FVector::Dist2D(Star->GetActorLocation(), Stage));
+	UE_LOG(LogRBReel, Display, TEXT("Result of %s: %d blows thrown, best combo %d hits, %d of %d enemies down, health %.0f of %.0f, %d hooks, top speed %.0f cm/s, travelled %.0f cm, camera inside a building for %.2f s"),
+		Names[Scene], Star->GetBlowCount() - Blows, BestCombo, Down, Crew.Num(), Star->Health, Star->MaxHealth, Hooks, TopSpeed, FVector::Dist2D(Star->GetActorLocation(), Stage), Blinded);
 }
 
 // Moves, and presses taken off a list of moments.
@@ -337,4 +339,12 @@ void ARBReel::Tick(float DeltaSeconds)
 	BestCombo = FMath::Max(BestCombo, Star->GetComboHits());
 	TopSpeed = FMath::Max(TopSpeed, Star->GetVelocity().Size());
 	Film(DeltaSeconds);
+	const APlayerController* PC = GetWorld()->GetFirstPlayerController();
+	if (!PC || !PC->PlayerCameraManager || PC->GetViewTarget() != Star.Get()) return;
+	const FVector Eye = PC->PlayerCameraManager->GetCameraLocation();
+	for (TActorIterator<ARBBuilding> It(GetWorld()); It; ++It)
+	{
+		if (It->IsInside(Star->GetActorLocation())) return;
+		if (It->IsInside(Eye)) { Blinded += DeltaSeconds; return; }
+	}
 }
