@@ -44,7 +44,58 @@ int main()
 		C.Throw(); Run(C, 1.3f, G, D, Dt);
 		Check(C.IsIdle() && D == 1, "throwing a pole lets go mid-swing");
 	}
-	FCarry C; C.Throw(); C.Lower(); C.Swing();
+	for (const float Dt : { 1 / 30.f, 1 / 60.f, 1 / 144.f, 0.4f })
+	{
+		int G = 0, D = 0;
+		FCarry C; C.Take(EHold::Hoist); Run(C, 1.3f, G, D, Dt);
+		C.Pitch();
+		Check(C.IsRooted() && C.Clip() == EMove::Pitch, "a pitch plays its own move");
+		Run(C, 1.3f, G, D, Dt);
+		Check(G == 1 && D == 1 && C.IsIdle(), "a pitch opens the hand once");
+		C.Take(EHold::Hoist); Run(C, 1.3f, G, D, Dt); C.Spin(); Run(C, 9.f, G, D, Dt);
+		Check(C.IsWhirling() && C.bHas && C.Clip() == EMove::Spin, "a spin goes on until told to stop");
+		C.Open();
+		Check(C.bHas, "and only lets go once it has been told to");
+		C.Fling(); Run(C, 1.f, G, D, Dt);
+		Check(C.IsWhirling() && C.bHas, "it waits to face the target");
+		C.Open();
+		Check(!C.bHas && !C.IsWhirling(), "then lets go");
+		Run(C, 1.f, G, D, Dt);
+		Check(C.IsIdle() && D == 1, "and the hands are free again");
+
+		// Released at any moment, with the target anywhere, the turn comes round to it exactly once per circle.
+		FWhirl W;
+		for (float T = 0; T < 3.f; T += Dt) W.Step(Dt);
+		Check(W.Omega == FWhirl::Fastest && std::fabs(W.Boost() - 2.1f) < 1e-4f, "a full spin more than doubles a throw");
+		if (Dt > 0.1f) continue;
+		for (float Goal = -9.f; Goal < 9.f; Goal += 0.7f)
+		{
+			float Yaw = 2.5f; int Times = 0;
+			for (float Left = 3.f * FWhirl::Circle; Left > 0.f;)
+			{
+				const float Turn = std::min(Left, W.Step(Dt));
+				Times += FWhirl::Passes(Yaw, Turn, Goal);
+				Yaw += Turn; Left -= Turn;
+				if (Yaw > 3.1415927f) Yaw -= FWhirl::Circle;
+			}
+			Check(Times == 3, "each turn passes the target once");
+		}
+	}
+	FWhirl Tap;
+	Check(Tap.Boost() < PitchBoost && Tap.Boost() > 1.f, "a spin let go at once is weaker than a pitch");
+	int Turns = 0;
+	for (int I = 0; I < 600; ++I) { const float Turn = Tap.Step(1 / 60.f); Turns += Tap.IsNewTurn(Turn); }
+	Check(Turns == static_cast<int>(Tap.Turned / FWhirl::Circle), "one new turn each time round");
+
+	// Aimed at something level, the loft brings it down right there.
+	for (const float Far : { 500.f, 2000.f, 4000.f })
+	{
+		const float Speed = 4000.f, Up = Loft(Far, Speed, 980.f), Time = Far / Speed;
+		Check(std::fabs(Up * Time - 490.f * Time * Time) < 1.f, "throws arrive at the height they were aimed at");
+	}
+	Check(Loft(60000.f, 1000.f, 1960.f) == 900.f, "but never go up like a mortar");
+
+	FCarry C; C.Throw(); C.Lower(); C.Swing(); C.Pitch(); C.Spin(); C.Fling(); C.Open();
 	Check(C.IsIdle(), "empty hands do nothing");
 	C.Take(EHold::Hoist); C.Drop();
 	Check(C.IsIdle() && !C.bHas && C.Clip() == EMove::Count, "being hit empties the hands");

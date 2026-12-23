@@ -11,7 +11,9 @@
 #include "RBBoss.h"
 #include "RBCity.h"
 #include "RBDirector.h"
+#include "RBGecko.h"
 #include "RBHero.h"
+#include "RBLightning.h"
 #include "RBNpc.h"
 #include "RBReel.h"
 #include "RBShowcase.h"
@@ -38,13 +40,14 @@ void ARBGameMode::StartPlay()
 		return;
 	}
 
-	UClass* Classes[] = { ARBQuarry::StaticClass(), ARBLatch::StaticClass(), ARBHero1::StaticClass(), ARBKite::StaticClass(), ARBSquall::StaticClass(), ARBKnox::StaticClass(),
+	UClass* Classes[] = { ARBBulk::StaticClass(), ARBGecko::StaticClass(), ARBHero1::StaticClass(), ARBKite::StaticClass(), ARBLightning::StaticClass(), ARBKnox::StaticClass(),
 		ARBMagnet::StaticClass(), ARBFrost::StaticClass(), ARBGiant::StaticClass() };
 	for (int32 I = 0; I < static_cast<int32>(UE_ARRAY_COUNT(Classes)); ++I)
 	{
 		FActorSpawnParameters Params;
 		Params.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AdjustIfPossibleButAlwaysSpawn;
-		Heroes.Add(World->SpawnActor<ARBHero>(Classes[I], FVector(-900 + (I % 6) * 200, 300 + (I / 6) * 180, 150), FRotator::ZeroRotator, Params));
+		// In a row on the sidewalk, between the trees and the shopfronts, as traffic stops for anyone in the road.
+		Heroes.Add(World->SpawnActor<ARBHero>(Classes[I], FVector(RB::HalfAvenue + 200.0 + I * 190.0, RB::HalfStreet + 205.0, 150), FRotator::ZeroRotator, Params));
 	}
 	// Teammates never block each other's way.
 	for (ARBHero* One : Heroes) for (ARBHero* Other : Heroes) if (One && Other && One != Other) One->MoveIgnoreActorAdd(Other);

@@ -6,10 +6,13 @@
 #include "RBArt.h"
 #include "RBBullet.h"
 #include "RBCharacter.h"
+#include "RBGrip.h"
 #include "RBWorldFx.h"
+#include "Rules/RBLightning.h"
 
 // These match the Swing and Shoot clips.
 static constexpr float SwingTime = 0.66f, ShotTime = 0.34f, StrikeFrom = 0.17f, StrikeTo = 0.36f;
+static constexpr double MalletLength = 72.0; // from the fist to the middle of the head
 
 URBWeapon::URBWeapon()
 {
@@ -42,6 +45,17 @@ void URBWeapon::Equip(ERBWeapon InKind)
 		Part(Mine, Prop, EShape::Cylinder, FVector(0, 0, 80), FVector(12, 12, 12), Steel * 0.7f);
 		Part(Mine, Prop, EShape::Cylinder, FVector(8, 0, 88), FVector(9, 9, 24), Steel * 0.8f, FRotator(90, 0, 0));
 	}
+	else if (Kind == ERBWeapon::Mallet)
+	{
+		// A round barrel of wood across the end of a long handle, capped with copper and wound with glowing wire.
+		const FLinearColor Copper(0.72f, 0.3f, 0.1f), Glow(0.45f, 0.9f, 1.f);
+		Part(Mine, Prop, EShape::Cylinder, FVector(0, 0, 22), FVector(5.6, 5.6, 92), Wood);
+		Part(Mine, Prop, EShape::Cylinder, FVector(0, 0, -22), FVector(8, 8, 6), Copper);
+		Part(Mine, Prop, EShape::Cylinder, FVector(0, 0, -2), FVector(6.8, 6.8, 30), Tape);
+		Part(Mine, Prop, EShape::Cylinder, FVector(0, 0, MalletLength), FVector(26, 26, 40), Wood, FRotator(90, 0, 0));
+		for (const double End : { -19.0, 19.0 }) Part(Mine, Prop, EShape::Cylinder, FVector(End, 0, MalletLength), FVector(30, 30, 7), Copper, FRotator(90, 0, 0));
+		for (const double Ring : { -8.0, 0.0, 8.0 }) Part(Mine, Prop, EShape::Cylinder, FVector(Ring, 0, MalletLength), FVector(28, 28, 2.2), Glow, FRotator(90, 0, 0));
+	}
 	else if (Kind == ERBWeapon::RayGun)
 	{
 		// A round body, three cooling rings and a glowing bulb where a muzzle would be.
@@ -65,7 +79,7 @@ void URBWeapon::Equip(ERBWeapon InKind)
 
 void URBWeapon::Knock(const FVector& Velocity)
 {
-	if (!IsArmed()) return;
+	if (!IsArmed() || Kind == ERBWeapon::Mallet) return;
 	if (ARBWorldFx* Fx = ARBWorldFx::Get(GetWorld())) Fx->Bits(Prop->GetComponentLocation(), 12.f, FLinearColor(0.2f, 0.22f, 0.26f), Velocity * 0.4, false);
 	RBArt::Discard(Prop);
 	Prop = nullptr;
@@ -83,6 +97,20 @@ bool URBWeapon::Swing()
 }
 
 FVector URBWeapon::Muzzle() const { return Prop->GetComponentLocation() + Prop->GetForwardVector() * 42.0 + Prop->GetUpVector() * 12.0; }
+
+FVector URBWeapon::MalletHead() const { return Prop ? Prop->GetComponentLocation() + Prop->GetUpVector() * MalletLength * Prop->GetComponentScale().Z : Me()->GetActorLocation(); }
+
+double URBWeapon::TurnMallet(const FVector& At, const FVector& Along, float DeltaSeconds)
+{
+	const FVector Head = At + Along * MalletLength - Me()->GetActorLocation();
+	const FVector Going = DeltaSeconds > 0.f ? FVector::VectorPlaneProject((Head - LastHead) / DeltaSeconds, Along) : FVector::ZeroVector;
+	LastHead = Head;
+	// Only a real swing turns it; walking about does not.
+	if (Going.Size() < 250.0) return Turned;
+	const FVector Front = FVector::VectorPlaneProject(Me()->GetKnuckles(), Along).GetSafeNormal(), Side = Along.Cross(Front);
+	Turned += RB::TurnHead(Turned, FMath::Atan2(Going.Dot(Side), Going.Dot(Front))) * (1.0 - FMath::Exp(-40.0 * DeltaSeconds));
+	return Turned;
+}
 
 bool URBWeapon::Shoot(const FVector& Target)
 {
@@ -111,6 +139,12 @@ RB::EMove URBWeapon::Clip(bool bMoving) const
 RB::EMove URBWeapon::Arms() const
 {
 	if (SwingLeft > 0.f) return RB::EMove::Count;
+	if (Kind == ERBWeapon::Mallet)
+	{
+		// Over the shoulder, unless the whole body is doing something with it.
+		if (Me()->IsBusyByHimself() || Me()->IsDowned()) return RB::EMove::Count;
+		return Me()->IsGuarding() ? RB::EMove::Block : RB::EMove::Bat;
+	}
 	if (IsClub()) return RB::EMove::Bat;
 	if (ShotLeft > 0.f) return RB::EMove::Shoot;
 	return IsGun() && bAiming ? RB::EMove::Aim : RB::EMove::Count;
@@ -149,7 +183,15 @@ void URBWeapon::TickComponent(float DeltaSeconds, ELevelTick TickType, FActorCom
 
 	FVector At, Along;
 	Who->GetFist(At, Along);
-	Prop->SetWorldLocationAndRotation(At, FRotationMatrix::MakeFromZX(Along, Who->GetKnuckles()).Rotator());
+	FQuat Held = FRotationMatrix::MakeFromZX(Along, Who->GetKnuckles()).ToQuat();
+	if (Kind == ERBWeapon::Mallet)
+	{
+		Held = FQuat(Along, TurnMallet(At, Along, DeltaSeconds)) * Held;
+		// Put away while his hands are full.
+		const bool bShown = Who->GetGrip()->IsEmpty();
+		if (Prop->IsVisible() != bShown) Prop->SetVisibility(bShown, true);
+	}
+	Prop->SetWorldLocationAndRotation(At, Held);
 	const float Time = SwingTime - SwingLeft;
 	if (SwingLeft > 0.f && Time > StrikeFrom && Time < StrikeTo) Strike();
 }

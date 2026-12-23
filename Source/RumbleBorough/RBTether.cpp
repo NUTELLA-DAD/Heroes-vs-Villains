@@ -18,7 +18,7 @@ void ARBTether::Connect(ARBCharacter* InLineOwner, AActor* InTarget)
 {
 	LineOwner = InLineOwner;
 	Target = InTarget;
-	Line = RBArt::Part(this, GetRootComponent(), RBArt::EShape::Cylinder, FVector::ZeroVector, FVector(8, 8, 100), FLinearColor(0.1f, 0.95f, 0.75f));
+	Line = RBArt::Part(this, GetRootComponent(), RBArt::EShape::Cylinder, FVector::ZeroVector, FVector(9, 9, 100), FLinearColor(0.8f, 0.12f, 0.2f));
 }
 
 bool ARBTether::IsWithinReach(const FVector& At, float Range) const
@@ -89,7 +89,7 @@ void ARBTether::DrawLine(const FVector& From, const FVector& To)
 	const FVector Along = To - From;
 	if (Line && !Along.IsNearlyZero())
 	{
-		Line->SetWorldTransform(FTransform(FRotationMatrix::MakeFromZ(Along).Rotator(), (From + To) * 0.5, FVector(0.07, 0.07, Along.Size() / 100.0)));
+		Line->SetWorldTransform(FTransform(FRotationMatrix::MakeFromZ(Along).Rotator(), (From + To) * 0.5, FVector(0.09, 0.09, Along.Size() / 100.0)));
 	}
 }
 
@@ -106,7 +106,7 @@ void ARBTether::Tick(float DeltaSeconds)
 		const FVector A = LineOwner->GetActorLocation();
 		const FVector B = Target.IsValid() ? Target->GetActorLocation() : A + FVector(0, 0, 60);
 		SetActorLocation(A);
-		DrawLine(A, B);
+		DrawLine(LineOwner->LineFrom(), B);
 		ARBCharacter* Caught = Cast<ARBCharacter>(Target.Get());
 		if (Caught && Caught->MassRatio < 6.f && FVector::Dist(A, B) > 380.0) Caught->AddActorWorldOffset((A - B).GetSafeNormal() * 700.0 * DeltaSeconds, true);
 		return;
@@ -136,5 +136,6 @@ void ARBTether::Tick(float DeltaSeconds)
 		Root->SetPhysicsLinearVelocity((Goal - Payload->GetActorLocation()) * 12.0);
 		RBCombat::Blast(GetWorld(), Payload->GetActorLocation(), Swing.Omega * 4.f, 220.f, Holder.Get());
 	}
-	DrawLine(Centre, Payload->GetActorLocation());
+	const ARBCharacter* End = Cast<ARBCharacter>(Payload.Get());
+	DrawLine(Centre, End ? End->LineFrom() : Payload->GetActorLocation());
 }

@@ -24,6 +24,13 @@ public:
 	void Throw(const FVector& Direction);
 	void Swing() { Struck.Empty(); Carry.Swing(); }
 	void SetDown() { Carry.Lower(); }
+	// One-handed and overarm, like a baseball, at a point.
+	void Pitch(const FVector& At);
+	// Round and round with it at arm's length until Fling, which lets go when the turn lines up with At.
+	void Spin();
+	void Fling(const FVector& At);
+	bool IsSpinning() const { return Carry.Step == RB::ECarryStep::Spinning; }
+	bool IsCradling() const { return Carry.Hold == RB::EHold::Cradle; }
 	// Lets go at once, for when the carrier is hit.
 	void Drop();
 
@@ -42,7 +49,10 @@ private:
 	IRBLiftable* Load() const;
 	FTransform InHand() const;
 	void StepUp();
-	void Strike();
+	void Strike(const FVector& Push);
+	void Whirl(float DeltaSeconds);
+	// The speed that takes it from the hands to the target.
+	FVector ThrowAt(const FVector& At, float Boost) const;
 	void LetGo(const FVector& Velocity);
 
 	RB::FCarry Carry;
@@ -50,6 +60,9 @@ private:
 	TArray<TWeakObjectPtr<AActor>> Struck;
 	FTransform From;
 	FVector Aim = FVector::ForwardVector;
+	FVector Target = FVector::ZeroVector;
+	RB::FWhirl Round;
+	float Boost = 1.f; // what the spin was worth when it was let go
 	FVector StandAt = FVector::ZeroVector;
 	float Closing = 0.f;
 	int32 Dents = 0;

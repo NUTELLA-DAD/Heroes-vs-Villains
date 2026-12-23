@@ -51,6 +51,8 @@ void ARBLoose::LetGoBy(ARBCharacter* By, const FVector& Velocity)
 	Hull->SetEnableGravity(true);
 	Hull->SetCollisionResponseToChannel(ECC_Pawn, ECR_Block);
 	Hull->SetPhysicsLinearVelocity(Velocity);
+	// A spin throw is fast enough to skip clean through a wall between two frames.
+	Hull->SetUseCCD(Velocity.Size() > 4000.0);
 	if (Velocity.IsNearlyZero()) return;
 	// Thrown things tumble end over end, except poles, which spin flat like a bat let go mid-swing.
 	const FVector Axis = LoadKind() == RB::ELoad::Pole ? FVector::UpVector : FVector::CrossProduct(FVector::UpVector, Velocity.GetSafeNormal());
@@ -75,7 +77,7 @@ void ARBLoose::OnBump(UPrimitiveComponent* HitComp, AActor* OtherActor, UPrimiti
 	ThrownLeft = 0.f;
 	// A car lands about three times as hard as a trash can.
 	const float Heft = 0.4f + 0.2f * LoadWeight();
-	RBCombat::Blast(GetWorld(), Hit.ImpactPoint, FMath::Min(420.f, static_cast<float>(LastVelocity.Size()) * 0.11f * Heft), 200.f + 47.f * LoadWeight(), ThrownBy.Get(), LastVelocity * 0.3);
+	RBCombat::Blast(GetWorld(), Hit.ImpactPoint, FMath::Min(760.f, static_cast<float>(LastVelocity.Size()) * 0.11f * Heft), 200.f + 47.f * LoadWeight(), ThrownBy.Get(), LastVelocity * 0.3);
 }
 
 void ARBLoose::Tick(float DeltaSeconds)

@@ -32,7 +32,9 @@ static const FRBPlainBody PlainBodies[] = {
 	{ TEXT("Small"), 162.0, 85.f, 293.f }, { TEXT("Medium"), 179.0, 90.f, 308.f }, { TEXT("Slim"), 189.0, 110.f, 377.f }, { TEXT("Large"), 211.0, 104.f, 357.f } };
 
 // Finished designs from Art/Designs with their own skeletons, and the ground one of their walk or run cycles covers.
-static const FRBPlainBody Designs[] = { { TEXT("Thug"), 179.0, 93.f, 319.f }, { TEXT("Alien"), 179.0, 78.f, 270.f }, { TEXT("Civilian"), 179.0, 93.f, 318.f }, { TEXT("Officer"), 179.0, 90.f, 309.f }, { TEXT("Hero1"), 179.0, 87.f, 298.f } };
+static const FRBPlainBody Designs[] = { { TEXT("Thug"), 179.0, 93.f, 319.f }, { TEXT("Alien"), 179.0, 78.f, 270.f }, { TEXT("Civilian"), 179.0, 93.f, 318.f }, { TEXT("Officer"), 179.0, 90.f, 309.f }, { TEXT("Hero1"), 179.0, 87.f, 298.f }, { TEXT("Bulk"), 211.0, 103.f, 355.f }, { TEXT("Lightning"), 179.0, 84.f, 290.f },
+	// Made 179 cm tall like the others but worn at the small size, and his steps shrink with him.
+	{ TEXT("Gecko"), 162.0, 74.f, 256.f } };
 static const FRBPlainBody* FindDesign(const FString& Name)
 {
 	for (const FRBPlainBody& Design : Designs) if (Name == Design.Name) return &Design;
@@ -162,7 +164,9 @@ void ARBCharacter::WearRigged(USkeletalMesh* Rigged, const FString& Package, flo
 	// A design on the same skeleton only needs the clips that differ; the rest come from the plain body of its size.
 	static const TCHAR* Suffixes[] = { TEXT("_Idle"), TEXT("_Walk"), TEXT("_Run"), TEXT("_Panic"), TEXT("_Wave"), TEXT("_Jump"), TEXT("_Fall"), TEXT("_Land"), TEXT("_Attack"), TEXT("_AttackB"), TEXT("_Guard"), TEXT("_Hit"),
 		TEXT("_Lift"), TEXT("_Hold"), TEXT("_Throw"), TEXT("_Lower"), TEXT("_Scoop"), TEXT("_Cradle"), TEXT("_SetDown"), TEXT("_Held"), TEXT("_Cradled"), TEXT("_Rip"), TEXT("_Bat"), TEXT("_Swing"), TEXT("_Aim"), TEXT("_Shoot"),
-		TEXT("_Stance"), TEXT("_Jab"), TEXT("_Cross"), TEXT("_Uppercut"), TEXT("_Kick"), TEXT("_Heavy"), TEXT("_Block"), TEXT("_BlockHit"), TEXT("_Dodge"), TEXT("_HitB"), TEXT("_Down"), TEXT("_GetUp") };
+		TEXT("_Stance"), TEXT("_Jab"), TEXT("_Cross"), TEXT("_Uppercut"), TEXT("_Kick"), TEXT("_Heavy"), TEXT("_Block"), TEXT("_BlockHit"), TEXT("_Dodge"), TEXT("_HitB"), TEXT("_Down"), TEXT("_GetUp"), TEXT("_Pitch"), TEXT("_Spin"),
+		TEXT("_Dangle"), TEXT("_Lash"), TEXT("_Cling"), TEXT("_Crawl"),
+		TEXT("_Mallet"), TEXT("_MalletB"), TEXT("_Smash"), TEXT("_Upswing") };
 	static_assert(UE_ARRAY_COUNT(Suffixes) == RB::MoveCount, "one suffix per move, in the order of RB::EMove");
 	const FRBPlainBody& Plain = PlainBodies[static_cast<int32>(BodyType)];
 	TArray<UAnimSequence*> Clips;
@@ -205,6 +209,7 @@ RB::EMove ARBCharacter::ChooseMove() const
 	if (RiseLeft > 0.f) return EMove::GetUp;
 	if (Grip->Clip() != EMove::Count) return Grip->Clip();
 	if (bHurled && Move->IsFalling()) return EMove::Held;
+	if (OwnMove() != EMove::Count) return OwnMove();
 	if (DodgeLeft > 0.f) return EMove::Dodge;
 	if (BlockHitLeft > 0.f) return EMove::BlockHit;
 	if (Combo.IsBusy()) return Combo.Strike().Clip;
@@ -214,6 +219,7 @@ RB::EMove ARBCharacter::ChooseMove() const
 	if (Talent && Talent->Clip() != EMove::Count) return Talent->Clip();
 	if (IsMirrorUp()) return EMove::Guard;
 	if (Guard.bUp) return bMoving ? EMove::Run : EMove::Block;
+	if (Coil >= 0.f) return EMove::Land;
 	if (bArmsUp) return bMoving ? EMove::Panic : EMove::Wave;
 	if (Move->IsFalling() || Move->IsFlying()) return AirTime < 0.42f ? EMove::Jump : EMove::Fall;
 	if (LandLeft > 0.f && !bMoving) return EMove::Land;
@@ -266,7 +272,7 @@ void ARBCharacter::LandBlow()
 {
 	const RB::FStrike& S = Combo.Strike();
 	const double Size = FMath::Max(1.0, GetActorScale3D().X);
-	const float Power = RB::RankOf(Stars).Punch;
+	const float Power = RB::RankOf(Stars).Punch, Heft = Wallop();
 	const FVector Ahead = GetActorForwardVector();
 	int32 Hits = 0;
 	TArray<ARBCharacter*> Near;
@@ -282,14 +288,17 @@ void ARBCharacter::LandBlow()
 	{
 		// A light blow is for one person; a heavy one sweeps everybody in front.
 		if (!S.bHeavy && Mark.IsValid() && One != Mark.Get()) continue;
-		float Amount = S.Hurt * Power * Damage();
+		float Amount = S.Hurt * Power * Damage() * FMath::Sqrt(Heft);
 		if (PullsPunches()) Amount = FMath::Min(Amount * 0.5f, FMath::Max(0.f, One->Health - 1.f));
 		const FVector Out = (One->GetActorLocation() - GetActorLocation()).GetSafeNormal2D();
-		if (One->Struck(S, Amount, Out * S.Push * Size + FVector(0, 0, S.Lift), this)) ++Hits;
+		if (!One->Struck(S, Amount, Out * S.Push * Size * Heft + FVector(0, 0, S.Lift), this)) continue;
+		++Hits;
+		// Hit hard enough, they fly like something thrown: into other people and through walls.
+		if (Heft > 1.f && S.bHeavy && One->MassRatio < 6.f && !One->bHeld) { One->bHurled = true; One->HurledBy = this; }
 	}
 	if (SmashesThings() && S.Smash > 0.f && (Hits == 0 || S.bHeavy))
 	{
-		RBCombat::Blast(GetWorld(), GetActorLocation() + Ahead * 130.0 * Size, Power * S.Smash, static_cast<float>(190.0 * Size), this, Ahead * Power * 4.0 * S.Smash, false);
+		RBCombat::Blast(GetWorld(), GetActorLocation() + Ahead * 130.0 * Size, Power * S.Smash * Heft, static_cast<float>(190.0 * Size), this, Ahead * Power * 4.0 * S.Smash * Heft, false);
 	}
 	if (Hits > 0)
 	{
@@ -313,7 +322,7 @@ bool ARBCharacter::Struck(const RB::FStrike& S, float Amount, const FVector& Lau
 	HitStop(S.Stop);
 	FightLeft = 3.f;
 	const bool bBig = MassRatio >= 6.f;
-	if (!bBig && !bHeld)
+	if (!bBig && !bHeld && (S.bHeavy || !StandsFirm()))
 	{
 		const bool bAir = GetCharacterMovement()->IsFalling();
 		FVector Fly = Launch / FMath::Sqrt(FMath::Max(1.f, MassRatio));
@@ -642,18 +651,22 @@ void ARBCharacter::TakeHit(float Amount, const FVector& Launch, AActor* Source, 
 	if (Amount > 4.f)
 	{
 		FightLeft = 3.f;
-		HitLeft = 0.36f;
-		bOtherSide = !bOtherSide;
-		if (Moves) Moves->Restart(bOtherSide ? RB::EMove::HitB : RB::EMove::Hit);
+		const bool bFlinch = bHeavyBlow || !StandsFirm();
+		if (bFlinch)
+		{
+			HitLeft = 0.36f;
+			bOtherSide = !bOtherSide;
+			if (Moves) Moves->Restart(bOtherSide ? RB::EMove::HitB : RB::EMove::Hit);
+		}
 		// A small knock does not stop someone who is already swinging hard.
-		if (MassRatio < 6.f && !(IsPlayerControlled() && Combo.IsBusy())) Combo.Stop();
+		if (bFlinch && MassRatio < 6.f && !(IsPlayerControlled() && Combo.IsBusy())) Combo.Stop();
 	}
-	if (!bHeld && Launch.SizeSquared() > FMath::Square(200.0))
+	if (!bHeld && Launch.SizeSquared() > FMath::Square(StandsFirm() ? 900.0 : 200.0))
 	{
 		if (MassRatio < 6.f) Grip->Drop();
 		LaunchCharacter(Launch.GetClampedToMaxSize(4500.0) / FMath::Max(1.f, MassRatio), false, false);
 		if (!(IsPlayerControlled() && Combo.IsBusy())) StunTime = FMath::Max(StunTime, IsPlayerControlled() ? 0.15f : 0.35f);
-		if (Launch.SizeSquared() > FMath::Square(950.0)) KnockDown();
+		if (Launch.SizeSquared() > FMath::Square(StandsFirm() ? 2200.0 : 950.0)) KnockDown();
 	}
 	if (Health <= 0.f)
 	{
@@ -755,7 +768,9 @@ void ARBCharacter::Animate(float DeltaSeconds)
 
 	const bool bAirborne = GetCharacterMovement()->IsFalling();
 	AirTime = bAirborne || GetCharacterMovement()->IsFlying() ? AirTime + DeltaSeconds : 0.f;
-	if (Moves) Moves->Ask(ChooseMove(), Speed / BodySize, bOut || bHeld ? RB::EMove::Count : !Grip->IsEmpty() ? Grip->Arms() : Talent ? Talent->Arms() : Weapon ? Weapon->Arms() : Guard.bUp && Speed > 25.f * BodySize ? RB::EMove::Block : RB::EMove::Count);
+	// Held at the deepest part of a landing, which looks the same as getting ready to jump.
+	if (Moves && Coil >= 0.f) Moves->Restart(RB::EMove::Land, 0.084f * Coil);
+	if (Moves) Moves->Ask(ChooseMove(), StepSpeed() / BodySize, bOut || bHeld ? RB::EMove::Count : !Grip->IsEmpty() ? Grip->Arms() : Talent ? Talent->Arms() : Weapon ? Weapon->Arms() : Guard.bUp && Speed > 25.f * BodySize ? RB::EMove::Block : RB::EMove::Count);
 	const float Stride = FMath::Min(1.f, Speed / 300.f) * 45.f * FMath::Sin(WalkPhase);
 	LegL->SetRelativeRotation(FRotator(bAirborne ? 35.f : Stride, 0, 0));
 	LegR->SetRelativeRotation(FRotator(bAirborne ? -20.f : -Stride, 0, 0));
@@ -774,7 +789,9 @@ void ARBCharacter::Animate(float DeltaSeconds)
 	}
 	// Tumbling and getting back upright both turn about the middle of the body, not the feet.
 	StandLeft = FMath::Max(0.f, StandLeft - DeltaSeconds / 0.32f);
-	const FQuat Turn = FQuat::Slerp(FRotator(Tumble, 0, 0).Quaternion(), StandFrom, FMath::SmoothStep(0.f, 1.f, StandLeft));
-	Body->SetRelativeLocation(Turn.RotateVector(FVector(0, 0, -90 + Bob)));
+	FQuat Turn = FQuat::Slerp(FRotator(Tumble, 0, 0).Quaternion(), StandFrom, FMath::SmoothStep(0.f, 1.f, StandLeft));
+	FVector Middle = FVector::ZeroVector;
+	PoseBody(Turn, Middle, DeltaSeconds);
+	Body->SetRelativeLocation(Turn.RotateVector(FVector(0, 0, -90 + Bob)) + Middle);
 	Body->SetRelativeRotation(Turn);
 }

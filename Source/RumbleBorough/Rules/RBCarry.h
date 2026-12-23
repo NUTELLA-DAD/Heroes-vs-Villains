@@ -28,7 +28,42 @@ namespace RB
 		return std::min(4200.f, 3000.f * std::pow(static_cast<float>(Strength) / static_cast<float>(std::max(1, Weight)), 0.25f));
 	}
 
-	enum class ECarryStep { Empty, Taking, Holding, Throwing, Swinging, Lowering };
+	constexpr float PitchBoost = 1.3f; // a pitch, against an ordinary throw
+
+	// A spin throw: round and round on the spot, faster and faster, and it leaves the harder for it.
+	struct FWhirl
+	{
+		static constexpr float Slowest = 5.f, Fastest = 13.f; // radians a second
+		static constexpr float WindUp = 1.6f;                 // seconds to get up to full speed
+
+		float Omega = Slowest;
+		float Turned = 0.f;
+
+		// Returns how far round to turn this frame.
+		float Step(float Dt)
+		{
+			Omega = std::min(Fastest, Omega + (Fastest - Slowest) / WindUp * Dt);
+			Turned += Omega * Dt;
+			return Omega * Dt;
+		}
+		float Charge() const { return (Omega - Slowest) / (Fastest - Slowest); }
+		float Boost() const { return 1.2f + 0.9f * Charge(); }
+		// Hits everything in reach once each time round.
+		bool IsNewTurn(float Turn) const { return std::floor(Turned / Circle) > std::floor((Turned - Turn) / Circle); }
+		// Whether turning this far from one heading passes another. Angles are in radians, any number of times round.
+		static bool Passes(float From, float Turn, float Goal)
+		{
+			const float Ahead = std::fmod(std::fmod(Goal - From, Circle) + Circle, Circle);
+			return Ahead <= Turn;
+		}
+		static constexpr float Circle = 6.2831853f;
+	};
+
+	// How much to throw upwards so that something arrives at the height it was aimed at.
+	inline float Loft(float Distance, float Speed, float Gravity) { return std::min(900.f, 0.5f * Gravity * Distance / std::max(1.f, Speed)); }
+
+	// Spinning goes on until told to stop, Flinging waits to face the right way, and Slowing is the follow-through.
+	enum class ECarryStep { Empty, Taking, Holding, Throwing, Swinging, Lowering, Pitching, Spinning, Flinging, Slowing };
 	enum class ECarryEvent { None, Grabbed, LetGo };
 
 	// Walks through take, hold, then throw, swing or set down. Update reports the moments the hands close and open.
@@ -47,6 +82,12 @@ namespace RB
 
 		void Take(EHold InHold) { Hold = InHold; Go(ECarryStep::Taking); bHas = false; bFling = false; }
 		void Throw() { if (IsHolding()) { bFling = Hold == EHold::Bat; Go(bFling ? ECarryStep::Swinging : ECarryStep::Throwing); } }
+		void Pitch() { if (IsHolding()) Go(ECarryStep::Pitching); }
+		void Spin() { if (IsHolding()) Go(ECarryStep::Spinning); }
+		void Fling() { if (Step == ECarryStep::Spinning) Go(ECarryStep::Flinging); }
+		// The moment a spin throw leaves the hands. Whoever turns the body decides when.
+		void Open() { if (Step == ECarryStep::Flinging) { bHas = false; Go(ECarryStep::Slowing); } }
+		bool IsWhirling() const { return Step == ECarryStep::Spinning || Step == ECarryStep::Flinging; }
 		void Swing() { if (IsHolding() && Hold == EHold::Bat) { bFling = false; Go(ECarryStep::Swinging); } }
 		void Lower() { if (IsHolding()) Go(ECarryStep::Lowering); }
 		void Drop() { *this = FCarry(); }
@@ -59,6 +100,8 @@ namespace RB
 			case ECarryStep::Taking: return Hold == EHold::Bat ? EMove::Rip : Hold == EHold::Cradle ? EMove::Scoop : EMove::Lift;
 			case ECarryStep::Throwing: return EMove::Throw;
 			case ECarryStep::Swinging: return EMove::Swing;
+			case ECarryStep::Pitching: return EMove::Pitch;
+			case ECarryStep::Spinning: case ECarryStep::Flinging: case ECarryStep::Slowing: return EMove::Spin;
 			case ECarryStep::Lowering: return Hold == EHold::Cradle ? EMove::SetDown : EMove::Lower;
 			default: return EMove::Count;
 			}
@@ -91,6 +134,13 @@ namespace RB
 			case ECarryStep::Swinging:
 				if (bHas && bFling && Passed(Before, 0.245f)) { bHas = false; Event = ECarryEvent::LetGo; }
 				if (Time >= 0.66f) { if (bHas) Go(ECarryStep::Holding); else Drop(); }
+				break;
+			case ECarryStep::Pitching:
+				if (bHas && Passed(Before, 0.36f)) { bHas = false; Event = ECarryEvent::LetGo; }
+				if (Time >= 0.74f) Drop();
+				break;
+			case ECarryStep::Slowing:
+				if (Time >= 0.3f) Drop();
 				break;
 			case ECarryStep::Lowering:
 				if (bHas && Passed(Before, 0.38f)) { bHas = false; Event = ECarryEvent::LetGo; }

@@ -9,11 +9,13 @@ import unreal
 
 SOURCE = os.path.join(unreal.Paths.convert_relative_path_to_full(unreal.Paths.project_dir()), "Art", "Designs")
 TARGET = "/Game/Custom"
-HEIGHTS = {"Thug": 179, "Alien": 179, "Civilian": 179, "Officer": 179, "Hero1": 179}
+HEIGHTS = {"Thug": 179, "Alien": 179, "Civilian": 179, "Officer": 179, "Hero1": 179, "Bulk": 211, "Gecko": 179, "Lightning": 179}
 SHIELDS = ("Hero1",)  # designs that carry a shield, in a file of its own
+HIDERS = ("Gecko",)  # designs that can blend into the background
 MOVES = ("Idle", "Walk", "Run", "Panic", "Wave", "Jump", "Fall", "Land", "Attack", "AttackB", "Guard", "Hit",
          "Lift", "Hold", "Throw", "Lower", "Scoop", "Cradle", "SetDown", "Held", "Cradled", "Rip", "Bat", "Swing", "Aim", "Shoot",
          "Stance", "Jab", "Cross", "Uppercut", "Kick", "Heavy", "Block", "BlockHit", "Dodge", "HitB", "Down", "GetUp")
+EXTRA = {"Bulk": ("Pitch", "Spin"), "Gecko": ("Dangle", "Lash", "Cling", "Crawl"), "Lightning": ("Mallet", "MalletB", "Smash", "Upswing")}  # moves only one design has
 tools = unreal.AssetToolsHelpers.get_asset_tools()
 
 
@@ -105,6 +107,44 @@ def make_paint(name, texture):
     return material
 
 
+def make_hidden(name, texture):
+    """What someone blending in looks like: a ghost of their own colors, with a brighter rim to steer by."""
+    edit = unreal.MaterialEditingLibrary
+    path = f"{TARGET}/M_{name}_Hidden"
+    if unreal.EditorAssetLibrary.does_asset_exist(path):
+        unreal.EditorAssetLibrary.delete_asset(path)
+    material = tools.create_asset(f"M_{name}_Hidden", TARGET, unreal.Material, unreal.MaterialFactoryNew())
+    material.set_editor_property("used_with_skeletal_mesh", True)
+    material.set_editor_property("blend_mode", unreal.BlendMode.BLEND_TRANSLUCENT)
+    material.set_editor_property("shading_model", unreal.MaterialShadingModel.MSM_UNLIT)
+    rim = edit.create_material_expression(material, unreal.MaterialExpressionFresnel, -900, 250)
+    rim.set_editor_property("exponent", 2.0)
+    rim.set_editor_property("base_reflect_fraction", 0.0)
+    color = edit.create_material_expression(material, unreal.MaterialExpressionTextureSample, -900, -200)
+    color.set_editor_property("texture", texture)
+    glow = edit.create_material_expression(material, unreal.MaterialExpressionConstant3Vector, -900, 50)
+    glow.set_editor_property("constant", unreal.LinearColor(0.6, 1.4, 0.7, 1.0))
+
+    def mix(pin_a, pin_b, y):
+        made = edit.create_material_expression(material, unreal.MaterialExpressionLinearInterpolate, -450, y)
+        for source, pin in ((pin_a, "A"), (pin_b, "B")):
+            if not edit.connect_material_expressions(source, "RGB" if source is color else "", made, pin):
+                complain(f"M_{name}_Hidden: could not connect {pin}")
+        if not edit.connect_material_expressions(rim, "", made, "Alpha"):
+            complain(f"M_{name}_Hidden: could not connect the rim")
+        return made
+
+    def number(value, y):
+        made = edit.create_material_expression(material, unreal.MaterialExpressionConstant, -700, y)
+        made.set_editor_property("r", value)
+        return made
+
+    edit.connect_material_property(mix(color, glow, -100), "", unreal.MaterialProperty.MP_EMISSIVE_COLOR)
+    edit.connect_material_property(mix(number(0.22, 400), number(0.85, 500), 300), "", unreal.MaterialProperty.MP_OPACITY)
+    edit.recompile_material(material)
+    unreal.EditorAssetLibrary.save_loaded_asset(material)
+
+
 def paint(mesh, name, texture):
     material = make_paint(name, texture)
     # Other colors of the same design, which the game picks from at random.
@@ -149,12 +189,14 @@ for name, height in HEIGHTS.items():
         complain(f"{name}_Color did not import as a texture")
     else:
         paint(mesh, name, texture)
+        if name in HIDERS:
+            make_hidden(name, texture)
         if name in SHIELDS:
             bring_in_shield(name)
-    for move in MOVES:
+    for move in MOVES + EXTRA.get(name, ()):
         clip_name = f"{name}_{move}"
         bring_in(os.path.join(SOURCE, clip_name + ".fbx"), mesh.get_editor_property("skeleton"))
         if not isinstance(unreal.EditorAssetLibrary.load_asset(f"{TARGET}/{clip_name}"), unreal.AnimSequence):
             complain(f"{clip_name} did not import as an animation")
 unreal.EditorAssetLibrary.save_directory(TARGET)
-unreal.log(f"Designs: {len(HEIGHTS)} characters with {len(MOVES)} moves each, {bad} problems")
+unreal.log(f"Designs: {len(HEIGHTS)} characters with at least {len(MOVES)} moves each, {bad} problems")
