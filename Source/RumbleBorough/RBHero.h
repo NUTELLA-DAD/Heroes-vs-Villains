@@ -89,6 +89,11 @@ private:
 
 	TArray<TWeakObjectPtr<ARBNpc>> Riders;
 	int32 CameraCut = 0;
+	FVector ClearOfWalls = FVector::ZeroVector; // how far the camera is moved away from the walls beside it
+	FVector EyeShift = FVector::ZeroVector; // from the camera to where the picture is taken from
+	bool bTooClose = false; // to the camera, so left out of the picture
+	FVector ViewFrom() const;
+	void ShowInView(bool bShow);
 	float RoomCheckIn = 0.f;
 	bool bIndoors = false;
 	float ShoulderUp = 110.f;

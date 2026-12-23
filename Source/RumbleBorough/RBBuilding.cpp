@@ -9,6 +9,7 @@
 #include "RBCombat.h"
 #include "RBWorldFx.h"
 #include "Rules/RBLetters.h"
+#include "Rules/RBView.h"
 
 ARBBuilding::ARBBuilding()
 {
@@ -609,6 +610,16 @@ bool ARBBuilding::IsInside(const FVector& At) const
 	const double X = Local.X / CellSize + Structure.NX * 0.5, Y = Local.Y / CellSize + Structure.NY * 0.5, Z = Local.Z / CellSize;
 	// Out on a terrace is outside.
 	return !bDown && X > 0.0 && Y > 0.0 && Z > 0.0 && Structure.Within(static_cast<int32>(X), static_cast<int32>(Y), static_cast<int32>(Z));
+}
+
+FVector ARBBuilding::StandClear(const FVector& At, double Room) const
+{
+	const FVector Local = At - GetActorLocation() + FVector(Structure.NX * CellSize * 0.5, Structure.NY * CellSize * 0.5, 0);
+	const int32 Row = FMath::FloorToInt32(Local.Z / CellSize);
+	if (bDown || Row < 0 || Row >= Structure.NZ) return FVector::ZeroVector;
+	FVector Move = FVector::ZeroVector;
+	RB::StandClear(Local.X, Local.Y, Structure.SpanX(Row) * CellSize, Structure.SpanY(Row) * CellSize, Room, Move.X, Move.Y);
+	return Move;
 }
 
 void ARBBuilding::FoldAwnings(const FVector& At, float Radius)

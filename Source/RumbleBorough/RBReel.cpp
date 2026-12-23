@@ -59,7 +59,7 @@ void ARBReel::Begin(int32 Next)
 	Taps = BestCombo = Hooks = 0;
 	TopSpeed = Crawled = Highest = 0.0;
 	bFlung = false;
-	Hidden = LastRise = Blinded = 0.0;
+	Hidden = LastRise = Blinded = Unseen = 0.0;
 	ARBPlayerController* PC = Cast<ARBPlayerController>(GetWorld()->GetFirstPlayerController());
 	ARBGameMode* Mode = GetWorld()->GetAuthGameMode<ARBGameMode>();
 	if (!PC || !Mode) return;
@@ -116,8 +116,8 @@ void ARBReel::Report()
 	if (Scene < 0 || Scene >= SceneCount || !Star.IsValid()) return;
 	int32 Down = 0;
 	for (const TWeakObjectPtr<ARBNpc>& One : Crew) Down += !One.IsValid() || One->IsOut();
-	UE_LOG(LogRBReel, Display, TEXT("Result of %s: %d blows thrown, best combo %d hits, %d of %d enemies down, health %.0f of %.0f, %d hooks, top speed %.0f cm/s, travelled %.0f cm, camera inside a building for %.2f s"),
-		Names[Scene], Star->GetBlowCount() - Blows, BestCombo, Down, Crew.Num(), Star->Health, Star->MaxHealth, Hooks, TopSpeed, FVector::Dist2D(Star->GetActorLocation(), Stage), Blinded);
+	UE_LOG(LogRBReel, Display, TEXT("Result of %s: %d blows thrown, best combo %d hits, %d of %d enemies down, health %.0f of %.0f, %d hooks, top speed %.0f cm/s, travelled %.0f cm, camera behind a wall for %.2f s, too close to see the hero for %.2f s"),
+		Names[Scene], Star->GetBlowCount() - Blows, BestCombo, Down, Crew.Num(), Star->Health, Star->MaxHealth, Hooks, TopSpeed, FVector::Dist2D(Star->GetActorLocation(), Stage), Blinded, Unseen);
 }
 
 // Moves, and presses taken off a list of moments.
@@ -341,10 +341,23 @@ void ARBReel::Tick(float DeltaSeconds)
 	Film(DeltaSeconds);
 	const APlayerController* PC = GetWorld()->GetFirstPlayerController();
 	if (!PC || !PC->PlayerCameraManager || PC->GetViewTarget() != Star.Get()) return;
+	if (PC->HiddenActors.Contains(Star.Get())) Unseen += DeltaSeconds;
 	const FVector Eye = PC->PlayerCameraManager->GetCameraLocation();
+	if (Scene == Storm && FMath::FloorToInt32(Before * 2.f) != FMath::FloorToInt32(Clock * 2.f))
+	{
+		const UCharacterMovementComponent* Move = Star->GetCharacterMovement();
+		UE_LOG(LogRBReel, Display, TEXT("At %.1f s: hero %s, camera %.0f cm away, in the air %s, standing on %s; %s"), Clock, *Star->GetActorLocation().ToCompactString(), FVector::Dist(Eye, Star->GetActorLocation()),
+			Move->IsFalling() ? TEXT("yes") : TEXT("no"), *GetNameSafe(Star->GetMovementBase() ? Star->GetMovementBase()->GetOwner() : nullptr), *Star->Condition());
+	}
 	for (TActorIterator<ARBBuilding> It(GetWorld()); It; ++It)
 	{
 		if (It->IsInside(Star->GetActorLocation())) return;
-		if (It->IsInside(Eye)) { Blinded += DeltaSeconds; return; }
+		if (!It->IsInside(Eye)) continue;
+		// Looking in through a hole that someone smashed is fine.
+		FHitResult Wall;
+		if (!GetWorld()->LineTraceSingleByObjectType(Wall, Eye, Star->GetActorLocation() + FVector(0, 0, 45), FCollisionObjectQueryParams(ECC_WorldStatic), FCollisionQueryParams())) continue;
+		if (Blinded == 0.0) UE_LOG(LogRBReel, Display, TEXT("Camera behind a wall at %.1f s: camera %s, hero %s, %s in between"), Clock, *Eye.ToCompactString(), *Star->GetActorLocation().ToCompactString(), *GetNameSafe(Wall.GetActor()));
+		Blinded += DeltaSeconds;
+		return;
 	}
 }
