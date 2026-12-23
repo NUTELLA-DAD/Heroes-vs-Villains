@@ -28,7 +28,7 @@ Controls for the current hero are on screen; H hides them. Press C (or click the
 |---|---|
 | Right button on the ground | Leaps. Hold it up to 0.8 seconds to leap nearly twice as high |
 | Right button in the air | Slams down where you aim. Each story of height adds 100%, up to 8 times |
-| E or C | Lifts what is in front of him: people, cars, buses, street lights, trees. With nothing there, he tears a slab out of the street |
+| E or C | Lifts what is in front of him: people, cars, buses, street lights, trees. Teammates and police are left alone. With nothing there, he tears a slab out of the street |
 | Left button, holding something | Baseball throw, flat and 30% faster than an ordinary one. A street light or sign is swung instead |
 | Hold the right button, holding something | Spins with it at arm's length, hitting everyone around him. Let go and it flies where you aim, up to 2.1 times as fast after 1.6 seconds |
 | R | Charges for just over a second through people, cars and walls. Look to steer |

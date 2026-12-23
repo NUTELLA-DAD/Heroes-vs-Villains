@@ -167,6 +167,7 @@ protected:
 	float StunTime = 0.f;
 	bool bOut = false;
 	bool bArmsUp = false;
+	float Coil = -1.f; // crouched to spring, from 0 for barely to 1 for right down; less than 0 is not at all
 
 	UPROPERTY() TObjectPtr<USceneComponent> Body;
 	UPROPERTY() TObjectPtr<USceneComponent> ArmL;
