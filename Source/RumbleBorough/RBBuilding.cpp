@@ -9,6 +9,7 @@
 #include "RBCombat.h"
 #include "RBWorldFx.h"
 #include "Rules/RBLetters.h"
+#include "Rules/RBView.h"
 
 ARBBuilding::ARBBuilding()
 {
@@ -601,12 +602,40 @@ void ARBBuilding::LightRooms()
 	}
 }
 
+bool ARBBuilding::IsShell(const UPrimitiveComponent* Part) { return Part && Part->CastShadow && Cast<ARBBuilding>(Part->GetOwner()); }
+
 bool ARBBuilding::IsInside(const FVector& At) const
 {
 	const FVector Local = At - GetActorLocation();
 	const double X = Local.X / CellSize + Structure.NX * 0.5, Y = Local.Y / CellSize + Structure.NY * 0.5, Z = Local.Z / CellSize;
 	// Out on a terrace is outside.
 	return !bDown && X > 0.0 && Y > 0.0 && Z > 0.0 && Structure.Within(static_cast<int32>(X), static_cast<int32>(Y), static_cast<int32>(Z));
+}
+
+bool ARBBuilding::Covers(const FVector& At) const
+{
+	const FVector Local = At - GetActorLocation();
+	return !bDown && FMath::Abs(Local.X) < Structure.NX * CellSize * 0.5 && FMath::Abs(Local.Y) < Structure.NY * CellSize * 0.5;
+}
+
+bool ARBBuilding::IsCrossed(const FVector& From, const FVector& To) const
+{
+	const FVector Half(Structure.NX * CellSize * 0.5, Structure.NY * CellSize * 0.5, Height() * 0.5);
+	const FVector Middle = GetActorLocation() + FVector(0, 0, Half.Z);
+	if (bDown || !FMath::LineBoxIntersection(FBox(Middle - Half, Middle + Half), From, To, To - From)) return false;
+	const int32 Steps = FMath::CeilToInt32(FVector::Dist(From, To) / 40.0);
+	for (int32 I = 1; I <= Steps; ++I) if (IsInside(FMath::Lerp(From, To, static_cast<double>(I) / Steps))) return true;
+	return false;
+}
+
+FVector ARBBuilding::StandClear(const FVector& At, double Room) const
+{
+	const FVector Local = At - GetActorLocation() + FVector(Structure.NX * CellSize * 0.5, Structure.NY * CellSize * 0.5, 0);
+	const int32 Row = FMath::FloorToInt32(Local.Z / CellSize);
+	if (bDown || Row < 0 || Row >= Structure.NZ) return FVector::ZeroVector;
+	FVector Move = FVector::ZeroVector;
+	RB::StandClear(Local.X, Local.Y, Structure.SpanX(Row) * CellSize, Structure.SpanY(Row) * CellSize, Room, Move.X, Move.Y);
+	return Move;
 }
 
 void ARBBuilding::FoldAwnings(const FVector& At, float Radius)

@@ -664,7 +664,9 @@ void ARBCharacter::TakeHit(float Amount, const FVector& Launch, AActor* Source, 
 	if (!bHeld && Launch.SizeSquared() > FMath::Square(StandsFirm() ? 900.0 : 200.0))
 	{
 		if (MassRatio < 6.f) Grip->Drop();
-		LaunchCharacter(Launch.GetClampedToMaxSize(4500.0) / FMath::Max(1.f, MassRatio), false, false);
+		// Blows that land together, such as a shower of rubble, do not add up to more than one big one.
+		const FVector Knock = Launch.GetClampedToMaxSize(4500.0) / FMath::Max(1.f, MassRatio);
+		LaunchCharacter((GetVelocity() + Knock).GetClampedToMaxSize(RB::MostKnocked(GetVelocity().Size(), Knock.Size())), true, true);
 		if (!(IsPlayerControlled() && Combo.IsBusy())) StunTime = FMath::Max(StunTime, IsPlayerControlled() ? 0.15f : 0.35f);
 		if (Launch.SizeSquared() > FMath::Square(StandsFirm() ? 2200.0 : 950.0)) KnockDown();
 	}

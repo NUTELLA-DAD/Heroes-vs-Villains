@@ -40,6 +40,23 @@ namespace RB
 		return Now + (Wanted - Now) * (1.f - std::exp(-Rate * Dt));
 	}
 
+	// How far to move something beside a building so that it is Room clear of the walls, past the signs and awnings on them.
+	// The building covers 0 to WideX and 0 to WideY. Nothing moves when it is inside, or far enough away already.
+	inline void StandClear(double X, double Y, double WideX, double WideY, double Room, double& MoveX, double& MoveY)
+	{
+		const double OffX = X - std::clamp(X, 0.0, WideX), OffY = Y - std::clamp(Y, 0.0, WideY), Off = std::sqrt(OffX * OffX + OffY * OffY);
+		const double Share = Off > 0.0 && Off < Room ? Room / Off - 1.0 : 0.0;
+		MoveX = OffX * Share;
+		MoveY = OffY * Share;
+	}
+
+	// With so little room behind the hero, the camera goes through the building there, which drops out of the picture. Room is how much of
+	// the way back is free, and Behind how much would be without that building. Only worth it when it gains something.
+	inline bool CutsAway(bool bNow, double Room, double Behind) { return Room < Behind * (bNow ? 0.55 : 0.4); }
+
+	// The hero is left out of the picture while the camera is right up against them. Not the same distance both ways, so they never flicker.
+	inline bool TooCloseToSee(bool bNow, double Distance, double Scale) { return Distance < (bNow ? 115.0 : 90.0) * Scale; }
+
 	// A smooth rumble instead of a jump every frame. Strength 0 to 1, result in centimetres.
 	inline double Rumble(double Seconds, float Strength, int Axis)
 	{

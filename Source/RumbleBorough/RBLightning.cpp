@@ -67,8 +67,10 @@ void ARBLightning::UsePowers(const FRBInput& Input, float DeltaSeconds)
 {
 	const FRotator Yaw(0, GetControlRotation().Yaw, 0);
 	Push = (FRotationMatrix(Yaw).GetUnitAxis(EAxis::X) * Input.Move.Y + FRotationMatrix(Yaw).GetUnitAxis(EAxis::Y) * Input.Move.X).GetClampedToMaxSize(1.0);
-	if (Input.bSecondaryPressed) Begin(RB::FMallet::EAct::Shoot);
-	if (Input.bGrabPressed && !GetCharacterMovement()->IsFalling()) Begin(RB::FMallet::EAct::Leap);
+	if (Input.bSecondaryPressed) Mallet.Ask(RB::FMallet::EAct::Shoot);
+	if (Input.bGrabPressed) Mallet.Ask(RB::FMallet::EAct::Leap);
+	// Thrown as soon as he is able, so a knock at the wrong moment does not eat it.
+	if (Mallet.Wanted == RB::FMallet::EAct::Shoot || (Mallet.Wanted == RB::FMallet::EAct::Leap && !GetCharacterMovement()->IsFalling())) Begin(Mallet.Wanted);
 }
 
 void ARBLightning::Tick(float DeltaSeconds)
@@ -82,7 +84,8 @@ void ARBLightning::Tick(float DeltaSeconds)
 		if (Mallet.IsBusy() && Mallet.Clock >= RB::FMallet::When(Mallet.Act)) Mallet.Stop();
 		if (!Mallet.IsBusy() && OwnMove() != RB::EMove::Count) ReplayMove(OwnMove());
 	}
-	if (!CanAct() || IsDodging()) Mallet.Stop();
+	// Being stunned alone does not stop a swing that is on its way.
+	if (IsDodging() || (!CanAct() && (IsOut() || IsHeld() || IsDowned() || IsFrozen() || !Mallet.IsSet()))) Mallet.Stop();
 	switch (Mallet.Step(DeltaSeconds))
 	{
 	case RB::FMallet::EAct::Shoot: Shoot(); break;
@@ -173,7 +176,7 @@ void ARBLightning::Spread(const FVector& From, ARBCharacter* First)
 
 void ARBLightning::Leap()
 {
-	if (GetCharacterMovement()->IsFalling()) return;
+	// The swing began on the ground. Someone may have knocked him off it since, which does not matter.
 	ForgetJump();
 	const FVector Feet = GetActorLocation() - FVector(0, 0, GetSimpleCollisionHalfHeight());
 	LaunchCharacter(Push * RB::MalletLeapForward + FVector(0, 0, RB::MalletLeap), false, true);
@@ -187,10 +190,10 @@ void ARBLightning::Leap()
 }
 
 // The large strike, on the ground or from the air. Everything else is only the mallet.
-void ARBLightning::OnBlowLanded(const RB::FStrike& Strike, int32 Victims)
+void ARBLightning::OnBlowLanded(const RB::FStrike& Landed, int32 Victims)
 {
-	Super::OnBlowLanded(Strike, Victims);
-	if (Strike.Clip != RB::EMove::Heavy || BoltIn > 0.f) return;
+	Super::OnBlowLanded(Landed, Victims);
+	if (Landed.Clip != RB::EMove::Heavy || BoltIn > 0.f) return;
 	BoltIn = RB::BoltRest;
 	const FVector Ahead = GetActorLocation() + GetActorForwardVector() * 150.0 * GetActorScale3D().X;
 	FHitResult Ground;

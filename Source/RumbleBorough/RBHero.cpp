@@ -28,6 +28,8 @@
 #include "Rules/RBStars.h"
 #include "Rules/RBView.h"
 
+DEFINE_LOG_CATEGORY_STATIC(LogRBHero, Log, All);
+
 // ---------------------------------------------------------------- Shared
 
 ARBHero::ARBHero()
@@ -80,27 +82,28 @@ FVector ARBHero::AimPoint(float Range, FHitResult* OutHit, bool bPeople) const
 	Objects.AddObjectTypesToQuery(ECC_PhysicsBody);
 	const FVector Dir = AimDirection();
 	// Start level with the hero so nothing between the camera and the hero is picked.
-	const FVector Eye = IsPlayed() ? Camera->GetComponentLocation() + Dir * FMath::Max(0.0, Dir.Dot(GetActorLocation() - Camera->GetComponentLocation())) : GetActorLocation();
-	const bool bHit = GetWorld()->SweepSingleByObjectType(Hit, Eye, Eye + Dir * Range, FQuat::Identity, Objects, FCollisionShape::MakeSphere(25.f), Params);
+	const FVector Start = IsPlayed() ? ViewFrom() + Dir * FMath::Max(0.0, Dir.Dot(GetActorLocation() - ViewFrom())) : GetActorLocation();
+	const bool bHit = GetWorld()->SweepSingleByObjectType(Hit, Start, Start + Dir * Range, FQuat::Identity, Objects, FCollisionShape::MakeSphere(25.f), Params);
 	if (OutHit) *OutHit = Hit;
-	return bHit ? FVector(Hit.ImpactPoint) : Eye + Dir * Range;
+	return bHit ? FVector(Hit.ImpactPoint) : Start + Dir * Range;
 }
 
 ARBCharacter* ARBHero::AtCrosshair(float Range, double Cone, double Slack, TFunctionRef<bool(const ARBCharacter*)> Fits) const
 {
-	const FVector Eye = IsPlayed() ? Camera->GetComponentLocation() : GetActorLocation(), Way = AimDirection();
+	const FVector Start = IsPlayed() ? ViewFrom() : GetActorLocation(), Way = AimDirection();
 	ARBCharacter* Best = nullptr;
 	double Straightest = 0.0;
 	for (TActorIterator<ARBCharacter> It(GetWorld()); It; ++It)
 	{
 		if (*It == this || It->IsOut() || !Fits(*It) || FVector::Dist(It->GetActorLocation(), GetActorLocation()) > Range) continue;
 		const FVector At = It->GetActorLocation();
-		const double Straight = (At - Eye).GetSafeNormal().Dot(Way);
+		const double Straight = (At - Start).GetSafeNormal().Dot(Way);
 		// Not those between the camera and him.
 		if ((At - GetActorLocation()).Dot(Way) < 0.0) continue;
-		if (Straight <= Straightest || (Straight < Cone && FMath::PointDistToLine(At, Way, Eye) > Slack)) continue;
+		if (Straight <= Straightest || (Straight < Cone && FMath::PointDistToLine(At, Way, Start) > Slack)) continue;
+		// Level with the hero, since the camera may be looking through a building behind them.
 		FHitResult Wall;
-		if (GetWorld()->LineTraceSingleByObjectType(Wall, Eye, At + FVector(0, 0, 40), FCollisionObjectQueryParams(ECC_WorldStatic), FCollisionQueryParams())) continue;
+		if (GetWorld()->LineTraceSingleByObjectType(Wall, Start + Way * FMath::Max(0.0, Way.Dot(GetActorLocation() - Start)), At + FVector(0, 0, 40), FCollisionObjectQueryParams(ECC_WorldStatic), FCollisionQueryParams())) continue;
 		Straightest = Straight;
 		Best = *It;
 	}
@@ -230,7 +233,7 @@ void ARBHero::Drive(const FRBInput& Input, float DeltaSeconds)
 		JumpWith(Input, DeltaSeconds);
 		if (Input.bHelp) HelpNearby(DeltaSeconds);
 	}
-	else if (!IsHeld() && Grip->IsEmpty() && !Talent && PunchPressed(Input)) Press(false, AimDirection()); // thrown as soon as they are able
+	else if (!IsHeld() && Grip->IsEmpty() && (Input.bHeavyPressed || (!Talent && PunchPressed(Input)))) Press(Input.bHeavyPressed, AimDirection()); // thrown as soon as they are able
 	Travel(Input);
 	if (Input.bLiftPressed && !IsHeld())
 	{
@@ -322,6 +325,26 @@ bool ARBHero::ShouldAssist(const ARBCharacter* Foe) const
 	return Closer < 2;
 }
 
+// How far a ball gets from one place to another before something stops it. When it is wedged against something at the start, only
+// what is really in between counts, so brushing past a broken wall does not bring the camera right up to the hero's head.
+static double FreeWay(const UWorld* World, const FVector& From, const FVector& To, float Radius, TFunctionRef<bool(const FHitResult&)> Stops)
+{
+	double Free = FVector::Dist(From, To);
+	bool bWedged = false;
+	TArray<FHitResult> Hits;
+	World->SweepMultiByObjectType(Hits, From, To, FQuat::Identity, FCollisionObjectQueryParams(ECC_WorldStatic), FCollisionShape::MakeSphere(Radius), FCollisionQueryParams());
+	for (const FHitResult& Hit : Hits)
+	{
+		if (!Stops(Hit)) continue;
+		if (Hit.bStartPenetrating) bWedged = true;
+		else Free = FMath::Min(Free, static_cast<double>(Hit.Distance));
+	}
+	if (!bWedged) return Free;
+	World->LineTraceMultiByObjectType(Hits, From, To, FCollisionObjectQueryParams(ECC_WorldStatic), FCollisionQueryParams());
+	for (const FHitResult& Hit : Hits) if (Stops(Hit)) Free = FMath::Min(Free, FMath::Max(0.0, Hit.Distance - 12.0));
+	return Free;
+}
+
 // Keeps the camera at the distance the player chose, unless a wall or ceiling is closer than that.
 void ARBHero::Follow(float DeltaSeconds)
 {
@@ -338,12 +361,12 @@ void ARBHero::Follow(float DeltaSeconds)
 
 	const FVector From = GetActorLocation() + FVector(0, 0, 45.0 * Scale);
 	const FVector To = GetActorLocation() + GetControlRotation().RotateVector(FVector(-Wanted, 0, 0) + Shoulder);
-	TArray<FHitResult> Hits;
-	GetWorld()->SweepMultiByObjectType(Hits, From, To, FQuat::Identity, FCollisionObjectQueryParams(ECC_WorldStatic), FCollisionShape::MakeSphere(18.f), FCollisionQueryParams());
-	double Free = FVector::Dist(From, To);
-	const double Full = FMath::Max(1.0, Free);
+	const double Full = FMath::Max(1.0, FVector::Dist(From, To));
 	// People, cars and ice never get in the way of the view; only the city does.
-	for (const FHitResult& Hit : Hits) if (!Cast<ARBIce>(Hit.GetActor())) Free = FMath::Min(Free, static_cast<double>(Hit.Distance));
+	const double Room = FreeWay(GetWorld(), From, To, 18.f, [](const FHitResult& Hit) { return !Cast<ARBIce>(Hit.GetActor()); });
+	const double Behind = FreeWay(GetWorld(), From, To, 18.f, [this](const FHitResult& Hit) { return !Cast<ARBIce>(Hit.GetActor()) && !MayCut(Hit.GetActor()); });
+	bCutAway = !KeepsCameraShift() && RB::CutsAway(bCutAway, Room, Behind);
+	const double Free = bCutAway ? Behind : Room;
 	const float Share = static_cast<float>(FMath::Max(0.12, Free / Full));
 	Nearness = RB::FollowDistance(Nearness, Share, DeltaSeconds);
 	Boom->TargetArmLength = FMath::FInterpTo(Boom->TargetArmLength / FMath::Max(0.01f, LastNearness), Wanted, DeltaSeconds, 6.f) * Nearness;
@@ -361,6 +384,68 @@ void ARBHero::Follow(float DeltaSeconds)
 	Camera->SetFieldOfView(85.f + 13.f * ZoomOut);
 }
 
+// Follow eases the camera in from where the hero is, but it trails behind a fast one and could be dragged through a wall.
+// So the last word is had here, once everything has moved: it never gets past the outside of a building or a bridge, and it
+// stands clear of the signs and awnings on a wall beside it. A building it does look through, because there was no room in front of
+// it or through a hole in its wall, is left out of the picture, and so is a teammate right in front of it.
+void ARBHero::CalcCamera(float DeltaTime, FMinimalViewInfo& OutResult)
+{
+	Super::CalcCamera(DeltaTime, OutResult);
+	const FVector From = GetActorLocation() + FVector(0, 0, 45.0 * GetActorScale3D().X);
+	auto Stop = [&](const FVector& Start, const FVector& End)
+	{
+		const double Free = FreeWay(GetWorld(), Start, End, 16.f, [this](const FHitResult& Hit) { return (ARBBuilding::IsShell(Hit.GetComponent()) && !(bCutAway && MayCut(Hit.GetActor()))) || Cast<ARBBridge>(Hit.GetActor()); });
+		return Start + (End - Start).GetSafeNormal() * Free;
+	};
+	FVector At = Stop(From, OutResult.Location);
+	FVector Wanted = FVector::ZeroVector;
+	// Only the wall that is most in the way counts, since the houses in a row share one.
+	if (!bCutAway && !bIndoors && !KeepsCameraShift()) for (TActorIterator<ARBBuilding> It(GetWorld()); It; ++It)
+	{
+		const FVector Move = It->StandClear(At, 110.0);
+		if (Move.SizeSquared() > Wanted.SizeSquared()) Wanted = Move;
+	}
+	ClearOfWalls = CameraCut > 0 ? Wanted : FMath::VInterpTo(ClearOfWalls, Wanted, DeltaTime, 12.f);
+	if (!ClearOfWalls.IsNearlyZero(1.0)) At = Stop(From, Stop(At, At + ClearOfWalls));
+	EyeShift = At - Camera->GetComponentLocation();
+	OutResult.Location = At;
+	TArray<AActor*> Those;
+	if (!KeepsCameraShift()) for (TActorIterator<ARBBuilding> It(GetWorld()); It; ++It) if (MayCut(*It) && It->IsCrossed(From, At)) Those.Add(*It);
+	for (TActorIterator<ARBHero> It(GetWorld()); It; ++It) if (*It != this && FVector::Dist(It->GetActorLocation(), At) < 150.0 * It->GetActorScale3D().X) Those.Add(*It);
+	LeaveOut(Those);
+	ShowInView(!RB::TooCloseToSee(bTooClose, FVector::Dist(From, At), GetActorScale3D().X));
+}
+
+FVector ARBHero::ViewFrom() const { return Camera->GetComponentLocation() + EyeShift; }
+
+void ARBHero::ShowInView(bool bShow)
+{
+	APlayerController* PC = GetWorld()->GetFirstPlayerController();
+	if (bTooClose != bShow || !PC) return;
+	bTooClose = !bShow;
+	if (bShow) PC->HiddenActors.Remove(this);
+	else PC->HiddenActors.AddUnique(this);
+}
+
+bool ARBHero::MayCut(const AActor* Building) const
+{
+	const ARBBuilding* One = Cast<ARBBuilding>(Building);
+	return One && !One->Covers(GetActorLocation());
+}
+
+void ARBHero::LeaveOut(const TArray<AActor*>& Those)
+{
+	APlayerController* PC = GetWorld()->GetFirstPlayerController();
+	if (!PC) return;
+	for (const TWeakObjectPtr<AActor>& One : LeftOut) if (One.IsValid()) PC->HiddenActors.Remove(One.Get());
+	LeftOut.Reset();
+	for (AActor* One : Those)
+	{
+		PC->HiddenActors.AddUnique(One);
+		LeftOut.Add(One);
+	}
+}
+
 void ARBHero::Recover()
 {
 	bOut = false;
@@ -370,13 +455,21 @@ void ARBHero::Recover()
 
 FString ARBHero::Condition() const
 {
-	return FString::Printf(TEXT("health %.0f, knocked out %s (back in %.1f s), held %s, hands %s, stunned for %.1f s"), Health, IsOut() ? TEXT("yes") : TEXT("no"), IsOut() ? ReviveIn : 0.f,
-		IsHeld() ? TEXT("yes") : TEXT("no"), Grip->IsEmpty() ? TEXT("empty") : TEXT("full"), StunTime);
+	return FString::Printf(TEXT("health %.0f, knocked out %s (back in %.1f s), held %s, hands %s, stunned for %.1f s, on the ground %s, frozen %s, moving at %.0f cm/s"), Health, IsOut() ? TEXT("yes") : TEXT("no"), IsOut() ? ReviveIn : 0.f,
+		IsHeld() ? TEXT("yes") : TEXT("no"), Grip->IsEmpty() ? TEXT("empty") : TEXT("full"), StunTime,
+		IsDowned() ? TEXT("yes") : TEXT("no"), IsFrozen() ? TEXT("yes") : TEXT("no"), GetVelocity().Size());
 }
 
 void ARBHero::Tick(float DeltaSeconds)
 {
 	Super::Tick(DeltaSeconds);
+	// Nothing is meant to move a hero faster than this, so whatever did does not fling them across the city.
+	constexpr double Fastest = 8000.0;
+	if (GetVelocity().Size() > Fastest)
+	{
+		UE_LOG(LogRBHero, Warning, TEXT("%s was moving at %.0f cm/s: %s"), *GetName(), GetVelocity().Size(), *Condition());
+		GetCharacterMovement()->Velocity = GetVelocity().GetClampedToMaxSize(Fastest);
+	}
 	// Indoors the camera comes in close, under the ceiling.
 	RoomCheckIn -= DeltaSeconds;
 	if (RoomCheckIn <= 0.f)
@@ -401,6 +494,8 @@ void ARBHero::Tick(float DeltaSeconds)
 	}
 	else
 	{
+		ShowInView(true);
+		if (LeftOut.Num() > 0) LeaveOut({});
 		Companion(DeltaSeconds);
 	}
 	if (Riders.Num() > 0 && GetActorLocation().Z < 160.0 && !GetCharacterMovement()->IsFalling())

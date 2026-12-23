@@ -97,6 +97,9 @@ namespace RB
 		float WantedFor = 0.f, Since = 0.f;
 	};
 
+	// The fastest a knock may leave someone going, in cm/s, given how fast they already were and how fast the knock alone would send them.
+	inline double MostKnocked(double Before, double Knock) { return std::max({ Before, Knock, 2600.0 }); }
+
 	struct FGuard
 	{
 		enum EResult { Open, Blocked, Parried, Broken };

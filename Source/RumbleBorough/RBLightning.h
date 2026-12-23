@@ -14,6 +14,7 @@ class ARBLightning : public ARBHero
 public:
 	ARBLightning();
 	virtual void Tick(float DeltaSeconds) override;
+	virtual bool StandsFirm() const override { return Super::StandsFirm() || (!IsOut() && Mallet.IsSet()); }
 	// For the reel's log.
 	int32 GetShots() const { return Shots; }
 	int32 GetArcs() const { return Arcs; }

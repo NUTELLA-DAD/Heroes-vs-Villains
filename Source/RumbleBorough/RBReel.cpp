@@ -1,10 +1,12 @@
 #include "RBReel.h"
 #include "Camera/CameraComponent.h"
+#include "Camera/PlayerCameraManager.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
 #include "GameFramework/CharacterMovementComponent.h"
 #include "Misc/CommandLine.h"
 #include "Misc/Parse.h"
+#include "RBBuilding.h"
 #include "RBCity.h"
 #include "RBCombat.h"
 #include "RBGameMode.h"
@@ -57,7 +59,7 @@ void ARBReel::Begin(int32 Next)
 	Taps = BestCombo = Hooks = 0;
 	TopSpeed = Crawled = Highest = 0.0;
 	bFlung = false;
-	Hidden = 0.0;
+	Hidden = LastRise = Blinded = Unseen = 0.0;
 	ARBPlayerController* PC = Cast<ARBPlayerController>(GetWorld()->GetFirstPlayerController());
 	ARBGameMode* Mode = GetWorld()->GetAuthGameMode<ARBGameMode>();
 	if (!PC || !Mode) return;
@@ -114,8 +116,8 @@ void ARBReel::Report()
 	if (Scene < 0 || Scene >= SceneCount || !Star.IsValid()) return;
 	int32 Down = 0;
 	for (const TWeakObjectPtr<ARBNpc>& One : Crew) Down += !One.IsValid() || One->IsOut();
-	UE_LOG(LogRBReel, Display, TEXT("Result of %s: %d blows thrown, best combo %d hits, %d of %d enemies down, health %.0f of %.0f, %d hooks, top speed %.0f cm/s, travelled %.0f cm"),
-		Names[Scene], Star->GetBlowCount() - Blows, BestCombo, Down, Crew.Num(), Star->Health, Star->MaxHealth, Hooks, TopSpeed, FVector::Dist2D(Star->GetActorLocation(), Stage));
+	UE_LOG(LogRBReel, Display, TEXT("Result of %s: %d blows thrown, best combo %d hits, %d of %d enemies down, health %.0f of %.0f, %d hooks, top speed %.0f cm/s, travelled %.0f cm, camera behind a wall for %.2f s, too close to see the hero for %.2f s"),
+		Names[Scene], Star->GetBlowCount() - Blows, BestCombo, Down, Crew.Num(), Star->Health, Star->MaxHealth, Hooks, TopSpeed, FVector::Dist2D(Star->GetActorLocation(), Stage), Blinded, Unseen);
 }
 
 // Moves, and presses taken off a list of moments.
@@ -247,6 +249,11 @@ FRBInput ARBReel::CallStorm(float DeltaSeconds)
 	In.bHeavyPressed = At(5.f) || At(8.f);
 	In.bPrimaryPressed = In.bPrimary = At(9.5f) || At(9.75f) || At(10.f) || At(10.3f);
 	Highest = FMath::Max(Highest, Star->GetActorLocation().Z);
+	// So a move that did not happen, or a launch nobody asked for, can be explained.
+	if (In.bGrabPressed || In.bHeavyPressed || In.bSecondaryPressed) UE_LOG(LogRBReel, Display, TEXT("Asked at %.1f s: %s"), Clock, *Star->Condition());
+	const double Rising = Star->GetVelocity().Z;
+	if (Rising > 0.0 && Rising - LastRise > 1200.0) UE_LOG(LogRBReel, Display, TEXT("Thrown up at %.0f cm/s at %.1f s: %s"), Rising, Clock, *Star->Condition());
+	LastRise = Rising;
 	if (At(13.f)) UE_LOG(LogRBReel, Display, TEXT("Lightning Man: %d shots that jumped %d times, %d bolts called down, highest %.0f cm"), Man->GetShots(), Man->GetArcs(), Man->GetBolts(), Highest);
 	return In;
 }
@@ -332,4 +339,23 @@ void ARBReel::Tick(float DeltaSeconds)
 	BestCombo = FMath::Max(BestCombo, Star->GetComboHits());
 	TopSpeed = FMath::Max(TopSpeed, Star->GetVelocity().Size());
 	Film(DeltaSeconds);
+	const APlayerController* PC = GetWorld()->GetFirstPlayerController();
+	if (!PC || !PC->PlayerCameraManager || PC->GetViewTarget() != Star.Get()) return;
+	if (PC->HiddenActors.Contains(Star.Get())) Unseen += DeltaSeconds;
+	const FVector Eye = PC->PlayerCameraManager->GetCameraLocation();
+	if (Scene == Storm && FMath::FloorToInt32(Before * 2.f) != FMath::FloorToInt32(Clock * 2.f))
+	{
+		const UCharacterMovementComponent* Move = Star->GetCharacterMovement();
+		UE_LOG(LogRBReel, Display, TEXT("At %.1f s: hero %s, camera %.0f cm away, in the air %s, %d things left out of the picture; %s"), Clock, *Star->GetActorLocation().ToCompactString(), FVector::Dist(Eye, Star->GetActorLocation()),
+			Move->IsFalling() ? TEXT("yes") : TEXT("no"), PC->HiddenActors.Num(), *Star->Condition());
+	}
+	// Any building in between that is still in the picture, whether or not its wall has a hole just there.
+	const FVector Head = Star->GetActorLocation() + FVector(0, 0, 45);
+	for (TActorIterator<ARBBuilding> It(GetWorld()); It; ++It)
+	{
+		if (It->Covers(Head) || PC->HiddenActors.Contains(*It) || !It->IsCrossed(Head, Eye)) continue;
+		if (Blinded == 0.0) UE_LOG(LogRBReel, Display, TEXT("Camera behind a wall at %.1f s: camera %s, hero %s, %s in between"), Clock, *Eye.ToCompactString(), *Head.ToCompactString(), *GetNameSafe(*It));
+		Blinded += DeltaSeconds;
+		return;
+	}
 }
