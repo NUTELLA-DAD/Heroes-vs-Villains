@@ -48,5 +48,8 @@ int main()
 	Check(Blows <= 3 && G.BrokenLeft > 1.f, "heavy blows break a guard within three");
 	G.Update(.5f, true); Check(!G.bUp, "a broken guard cannot go straight back up");
 	G.Update(.7f, true); G.Update(.1f, true); Check(G.bUp, "but recovers");
+	Check(MostKnocked(0, 800) == 2600 && MostKnocked(0, 4500) == 4500, "one blow throws as far as it always did");
+	double Speed = 0; for (int I = 0; I < 4; ++I) Speed = std::min(Speed + 3200, MostKnocked(Speed, 3200));
+	Check(Speed == 3200, "four at once throw no further than one");
 	std::puts("All combo tests passed");
 }

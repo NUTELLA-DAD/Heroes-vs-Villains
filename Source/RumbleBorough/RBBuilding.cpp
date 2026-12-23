@@ -612,6 +612,22 @@ bool ARBBuilding::IsInside(const FVector& At) const
 	return !bDown && X > 0.0 && Y > 0.0 && Z > 0.0 && Structure.Within(static_cast<int32>(X), static_cast<int32>(Y), static_cast<int32>(Z));
 }
 
+bool ARBBuilding::Covers(const FVector& At) const
+{
+	const FVector Local = At - GetActorLocation();
+	return !bDown && FMath::Abs(Local.X) < Structure.NX * CellSize * 0.5 && FMath::Abs(Local.Y) < Structure.NY * CellSize * 0.5;
+}
+
+bool ARBBuilding::IsCrossed(const FVector& From, const FVector& To) const
+{
+	const FVector Half(Structure.NX * CellSize * 0.5, Structure.NY * CellSize * 0.5, Height() * 0.5);
+	const FVector Middle = GetActorLocation() + FVector(0, 0, Half.Z);
+	if (bDown || !FMath::LineBoxIntersection(FBox(Middle - Half, Middle + Half), From, To, To - From)) return false;
+	const int32 Steps = FMath::CeilToInt32(FVector::Dist(From, To) / 40.0);
+	for (int32 I = 1; I <= Steps; ++I) if (IsInside(FMath::Lerp(From, To, static_cast<double>(I) / Steps))) return true;
+	return false;
+}
+
 FVector ARBBuilding::StandClear(const FVector& At, double Room) const
 {
 	const FVector Local = At - GetActorLocation() + FVector(Structure.NX * CellSize * 0.5, Structure.NY * CellSize * 0.5, 0);

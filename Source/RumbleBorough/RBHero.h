@@ -92,8 +92,14 @@ private:
 	FVector ClearOfWalls = FVector::ZeroVector; // how far the camera is moved away from the walls beside it
 	FVector EyeShift = FVector::ZeroVector; // from the camera to where the picture is taken from
 	bool bTooClose = false; // to the camera, so left out of the picture
+	bool bCutAway = false; // the camera goes through the building behind the hero
+	TArray<TWeakObjectPtr<AActor>> LeftOut; // of the picture, besides the hero
 	FVector ViewFrom() const;
 	void ShowInView(bool bShow);
+	// Takes a new list of what to leave out of the picture. An empty one shows everything again.
+	void LeaveOut(const TArray<AActor*>& Those);
+	// A building the camera may go through: any that the hero is not in or on.
+	bool MayCut(const AActor* Building) const;
 	float RoomCheckIn = 0.f;
 	bool bIndoors = false;
 	float ShoulderUp = 110.f;

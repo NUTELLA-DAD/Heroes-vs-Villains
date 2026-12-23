@@ -40,5 +40,9 @@ int main()
 	// Left out of the picture up close, and not back until there is a bit more room.
 	assert(TooCloseToSee(false, 80, 1) && !TooCloseToSee(false, 100, 1) && TooCloseToSee(true, 100, 1) && !TooCloseToSee(true, 120, 1));
 	assert(!TooCloseToSee(false, 80, 0.5) && TooCloseToSee(false, 150, 2));
+
+	// Through the building with a wall right behind, not for one further off or when something else is just as close, and it does not dither.
+	assert(CutsAway(false, 60, 1000) && !CutsAway(false, 500, 1000) && !CutsAway(false, 60, 60));
+	assert(CutsAway(true, 500, 1000) && !CutsAway(true, 600, 1000));
 	puts("view ok");
 }

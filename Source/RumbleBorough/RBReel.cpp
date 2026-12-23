@@ -346,17 +346,15 @@ void ARBReel::Tick(float DeltaSeconds)
 	if (Scene == Storm && FMath::FloorToInt32(Before * 2.f) != FMath::FloorToInt32(Clock * 2.f))
 	{
 		const UCharacterMovementComponent* Move = Star->GetCharacterMovement();
-		UE_LOG(LogRBReel, Display, TEXT("At %.1f s: hero %s, camera %.0f cm away, in the air %s, standing on %s; %s"), Clock, *Star->GetActorLocation().ToCompactString(), FVector::Dist(Eye, Star->GetActorLocation()),
-			Move->IsFalling() ? TEXT("yes") : TEXT("no"), *GetNameSafe(Star->GetMovementBase() ? Star->GetMovementBase()->GetOwner() : nullptr), *Star->Condition());
+		UE_LOG(LogRBReel, Display, TEXT("At %.1f s: hero %s, camera %.0f cm away, in the air %s, %d things left out of the picture; %s"), Clock, *Star->GetActorLocation().ToCompactString(), FVector::Dist(Eye, Star->GetActorLocation()),
+			Move->IsFalling() ? TEXT("yes") : TEXT("no"), PC->HiddenActors.Num(), *Star->Condition());
 	}
+	// Any building in between that is still in the picture, whether or not its wall has a hole just there.
+	const FVector Head = Star->GetActorLocation() + FVector(0, 0, 45);
 	for (TActorIterator<ARBBuilding> It(GetWorld()); It; ++It)
 	{
-		if (It->IsInside(Star->GetActorLocation())) return;
-		if (!It->IsInside(Eye)) continue;
-		// Looking in through a hole that someone smashed is fine.
-		FHitResult Wall;
-		if (!GetWorld()->LineTraceSingleByObjectType(Wall, Eye, Star->GetActorLocation() + FVector(0, 0, 45), FCollisionObjectQueryParams(ECC_WorldStatic), FCollisionQueryParams())) continue;
-		if (Blinded == 0.0) UE_LOG(LogRBReel, Display, TEXT("Camera behind a wall at %.1f s: camera %s, hero %s, %s in between"), Clock, *Eye.ToCompactString(), *Star->GetActorLocation().ToCompactString(), *GetNameSafe(Wall.GetActor()));
+		if (It->Covers(Head) || PC->HiddenActors.Contains(*It) || !It->IsCrossed(Head, Eye)) continue;
+		if (Blinded == 0.0) UE_LOG(LogRBReel, Display, TEXT("Camera behind a wall at %.1f s: camera %s, hero %s, %s in between"), Clock, *Eye.ToCompactString(), *Head.ToCompactString(), *GetNameSafe(*It));
 		Blinded += DeltaSeconds;
 		return;
 	}

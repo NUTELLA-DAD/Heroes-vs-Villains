@@ -36,6 +36,10 @@ public:
 	FVector RoofPoint() const { return GetActorLocation() + FVector(150.0, 150.0, Height() + 100.0); }
 	bool IsInside(const FVector& At) const;
 	// Whether a part is wall or floor, rather than furniture, stairs or trim. Those cast no shadow.
+	// Whether a place is above, below or in it.
+	bool Covers(const FVector& At) const;
+	// Whether a line goes through it anywhere, even where the wall has been smashed.
+	bool IsCrossed(const FVector& From, const FVector& To) const;
 	// How far to move something outside so that it is Room clear of the walls.
 	FVector StandClear(const FVector& At, double Room) const;
 	static bool IsShell(const UPrimitiveComponent* Part);

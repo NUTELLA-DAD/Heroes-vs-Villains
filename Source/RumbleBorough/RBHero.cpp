@@ -362,7 +362,10 @@ void ARBHero::Follow(float DeltaSeconds)
 	const FVector To = GetActorLocation() + GetControlRotation().RotateVector(FVector(-Wanted, 0, 0) + Shoulder);
 	const double Full = FMath::Max(1.0, FVector::Dist(From, To));
 	// People, cars and ice never get in the way of the view; only the city does.
-	const double Free = FreeWay(GetWorld(), From, To, 18.f, [](const FHitResult& Hit) { return !Cast<ARBIce>(Hit.GetActor()); });
+	const double Room = FreeWay(GetWorld(), From, To, 18.f, [](const FHitResult& Hit) { return !Cast<ARBIce>(Hit.GetActor()); });
+	const double Behind = FreeWay(GetWorld(), From, To, 18.f, [this](const FHitResult& Hit) { return !Cast<ARBIce>(Hit.GetActor()) && !MayCut(Hit.GetActor()); });
+	bCutAway = !KeepsCameraShift() && RB::CutsAway(bCutAway, Room, Behind);
+	const double Free = bCutAway ? Behind : Room;
 	const float Share = static_cast<float>(FMath::Max(0.12, Free / Full));
 	Nearness = RB::FollowDistance(Nearness, Share, DeltaSeconds);
 	Boom->TargetArmLength = FMath::FInterpTo(Boom->TargetArmLength / FMath::Max(0.01f, LastNearness), Wanted, DeltaSeconds, 6.f) * Nearness;
@@ -382,20 +385,21 @@ void ARBHero::Follow(float DeltaSeconds)
 
 // Follow eases the camera in from where the hero is, but it trails behind a fast one and could be dragged through a wall.
 // So the last word is had here, once everything has moved: it never gets past the outside of a building or a bridge, and it
-// stands clear of the signs and awnings on a wall beside it.
+// stands clear of the signs and awnings on a wall beside it. A building it does look through, because there was no room in front of
+// it or through a hole in its wall, is left out of the picture, and so is a teammate right in front of it.
 void ARBHero::CalcCamera(float DeltaTime, FMinimalViewInfo& OutResult)
 {
 	Super::CalcCamera(DeltaTime, OutResult);
 	const FVector From = GetActorLocation() + FVector(0, 0, 45.0 * GetActorScale3D().X);
 	auto Stop = [&](const FVector& Start, const FVector& End)
 	{
-		const double Free = FreeWay(GetWorld(), Start, End, 16.f, [](const FHitResult& Hit) { return ARBBuilding::IsShell(Hit.GetComponent()) || Cast<ARBBridge>(Hit.GetActor()); });
+		const double Free = FreeWay(GetWorld(), Start, End, 16.f, [this](const FHitResult& Hit) { return (ARBBuilding::IsShell(Hit.GetComponent()) && !(bCutAway && MayCut(Hit.GetActor()))) || Cast<ARBBridge>(Hit.GetActor()); });
 		return Start + (End - Start).GetSafeNormal() * Free;
 	};
 	FVector At = Stop(From, OutResult.Location);
 	FVector Wanted = FVector::ZeroVector;
 	// Only the wall that is most in the way counts, since the houses in a row share one.
-	if (!bIndoors && !KeepsCameraShift()) for (TActorIterator<ARBBuilding> It(GetWorld()); It; ++It)
+	if (!bCutAway && !bIndoors && !KeepsCameraShift()) for (TActorIterator<ARBBuilding> It(GetWorld()); It; ++It)
 	{
 		const FVector Move = It->StandClear(At, 110.0);
 		if (Move.SizeSquared() > Wanted.SizeSquared()) Wanted = Move;
@@ -404,6 +408,10 @@ void ARBHero::CalcCamera(float DeltaTime, FMinimalViewInfo& OutResult)
 	if (!ClearOfWalls.IsNearlyZero(1.0)) At = Stop(From, Stop(At, At + ClearOfWalls));
 	EyeShift = At - Camera->GetComponentLocation();
 	OutResult.Location = At;
+	TArray<AActor*> Those;
+	if (!KeepsCameraShift()) for (TActorIterator<ARBBuilding> It(GetWorld()); It; ++It) if (MayCut(*It) && It->IsCrossed(From, At)) Those.Add(*It);
+	for (TActorIterator<ARBHero> It(GetWorld()); It; ++It) if (*It != this && FVector::Dist(It->GetActorLocation(), At) < 150.0 * It->GetActorScale3D().X) Those.Add(*It);
+	LeaveOut(Those);
 	ShowInView(!RB::TooCloseToSee(bTooClose, FVector::Dist(From, At), GetActorScale3D().X));
 }
 
@@ -416,6 +424,25 @@ void ARBHero::ShowInView(bool bShow)
 	bTooClose = !bShow;
 	if (bShow) PC->HiddenActors.Remove(this);
 	else PC->HiddenActors.AddUnique(this);
+}
+
+bool ARBHero::MayCut(const AActor* Building) const
+{
+	const ARBBuilding* One = Cast<ARBBuilding>(Building);
+	return One && !One->Covers(GetActorLocation());
+}
+
+void ARBHero::LeaveOut(const TArray<AActor*>& Those)
+{
+	APlayerController* PC = GetWorld()->GetFirstPlayerController();
+	if (!PC) return;
+	for (const TWeakObjectPtr<AActor>& One : LeftOut) if (One.IsValid()) PC->HiddenActors.Remove(One.Get());
+	LeftOut.Reset();
+	for (AActor* One : Those)
+	{
+		PC->HiddenActors.AddUnique(One);
+		LeftOut.Add(One);
+	}
 }
 
 void ARBHero::Recover()
@@ -435,11 +462,11 @@ FString ARBHero::Condition() const
 void ARBHero::Tick(float DeltaSeconds)
 {
 	Super::Tick(DeltaSeconds);
-	// Nothing is meant to move a hero faster than this, so whatever did, such as falling blocks underfoot, does not fling them across the city.
+	// Nothing is meant to move a hero faster than this, so whatever did does not fling them across the city.
 	constexpr double Fastest = 8000.0;
 	if (GetVelocity().Size() > Fastest)
 	{
-		UE_LOG(LogRBHero, Warning, TEXT("%s was moving at %.0f cm/s, last touching %s"), *GetName(), GetVelocity().Size(), *GetNameSafe(GetMovementBase()));
+		UE_LOG(LogRBHero, Warning, TEXT("%s was moving at %.0f cm/s: %s"), *GetName(), GetVelocity().Size(), *Condition());
 		GetCharacterMovement()->Velocity = GetVelocity().GetClampedToMaxSize(Fastest);
 	}
 	// Indoors the camera comes in close, under the ceiling.
@@ -467,6 +494,7 @@ void ARBHero::Tick(float DeltaSeconds)
 	else
 	{
 		ShowInView(true);
+		if (LeftOut.Num() > 0) LeaveOut({});
 		Companion(DeltaSeconds);
 	}
 	if (Riders.Num() > 0 && GetActorLocation().Z < 160.0 && !GetCharacterMovement()->IsFalling())

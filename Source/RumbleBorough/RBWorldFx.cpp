@@ -183,7 +183,7 @@ void ARBWorldFx::OnRubbleHit(UPrimitiveComponent* HitComp, AActor* OtherActor, U
 	ARBCharacter* Victim = Cast<ARBCharacter>(OtherActor);
 	if (!Victim || !HitComp) return;
 	const float Speed = static_cast<float>(HitComp->GetPhysicsLinearVelocity().Size());
-	if (Speed > 600.f) Victim->TakeHit(FMath::Min(20.f, Speed / 100.f), HitComp->GetPhysicsLinearVelocity() * 0.4, this);
+	if (Speed > 600.f) Victim->TakeHit(FMath::Min(20.f, Speed / 100.f), (HitComp->GetPhysicsLinearVelocity() * 0.4).GetClampedToMaxSize(1000.0), this);
 }
 
 void ARBWorldFx::Spawn(RBArt::EShape Shape, const FTransform& Where, const FVector& EndScale, const FVector& Velocity, float Life, const FLinearColor& Color, bool bSmoke, float Gravity)

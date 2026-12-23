@@ -59,7 +59,7 @@ private:
 	int32 Hooks = 0;
 	double TopSpeed = 0.0;
 	double Crawled = 0.0, Highest = 0.0, LastRise = 0.0;
-	double Blinded = 0.0; // seconds a wall was between the camera, inside a building, and the hero outside
+	double Blinded = 0.0; // seconds a building in the picture was between the camera and the hero outside it
 	double Unseen = 0.0;  // seconds the hero was left out of the picture for being right up against the camera
 	FVector WallWay = FVector::RightVector; // from the stage to the wall he climbs
 	bool bFlung = false;

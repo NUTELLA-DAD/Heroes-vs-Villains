@@ -50,6 +50,10 @@ namespace RB
 		MoveY = OffY * Share;
 	}
 
+	// With so little room behind the hero, the camera goes through the building there, which drops out of the picture. Room is how much of
+	// the way back is free, and Behind how much would be without that building. Only worth it when it gains something.
+	inline bool CutsAway(bool bNow, double Room, double Behind) { return Room < Behind * (bNow ? 0.55 : 0.4); }
+
 	// The hero is left out of the picture while the camera is right up against them. Not the same distance both ways, so they never flicker.
 	inline bool TooCloseToSee(bool bNow, double Distance, double Scale) { return Distance < (bNow ? 115.0 : 90.0) * Scale; }
 
