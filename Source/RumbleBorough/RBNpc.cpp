@@ -38,15 +38,15 @@ ARBNpc* ARBNpc::SpawnVillain(UWorld* World, const FVector& At, ERBPower Kind, in
 
 void ARBNpc::BeginPlay()
 {
-	// Each job has its own build: officers are fit, thugs are either burly or wiry, and townsfolk are a mix of smaller sizes.
+	// Each job has its own build: officers are solid, thugs are either burly or wiry, and townsfolk are a mix of smaller sizes.
 	if (Team != ERBTeam::Thug) Gift = ERBPower::None;
-	const bool bSecond = FMath::RandBool();
 	switch (Team)
 	{
 	case ERBTeam::Police:
 		Stars = 1; Title = TEXT("Officer");
-		BodyType = bSecond ? ERBBody::Slim : ERBBody::Medium;
-		BodySize = bSecond ? 0.95f : 1.f;
+		// They all wear the same uniform, so height tells them apart.
+		BodyType = ERBBody::Medium;
+		BodySize = FMath::FRandRange(0.94f, 1.06f);
 		break;
 	case ERBTeam::Thug:
 		// They all wear the same design, so height tells them apart.
