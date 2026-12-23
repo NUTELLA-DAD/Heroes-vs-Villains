@@ -125,7 +125,7 @@ private:
 	void Swing(const FRBInput& Input, float DeltaSeconds);
 	// Hops over something low in the way, such as a hut on a roof, when there is nothing to hook.
 	bool Vault(const FVector& Fore);
-	// Trees and lamp posts do not stop someone flying past at speed.
+	// Trees, lamp posts and friends do not stop someone flying past at speed.
 	void SlipPastProps();
 	void DrawCable();
 	virtual void Travel(const FRBInput& Input) override { if (!Grip->IsEmpty() || Talent) LetGo(false); }

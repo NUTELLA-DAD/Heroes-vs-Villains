@@ -598,8 +598,10 @@ void ARBLatch::Swing(const FRBInput& Input, float DeltaSeconds)
 	const FVector Here = GetActorLocation();
 	// Held back by a wall or the street, the line must not reel in without them, or it would yank them along to catch up.
 	Line.Length = FMath::Max(Line.Length, FVector::Dist(Here, FVector(Line.Pivot.X, Line.Pivot.Y, Line.Pivot.Z)));
-	const RB::FVec3 Next = Line.Step({ Here.X, Here.Y, Here.Z }, { Push.X, Push.Y, 0 }, DeltaSeconds);
-	Asked = ((FVector(Next.X, Next.Y, Next.Z) - Here) / FMath::Max(0.001f, DeltaSeconds)).GetClampedToMaxSize(RB::FLine::TopSpeed);
+	// After a stutter, swing on as if it had been an ordinary frame, or the line would haul them back.
+	const float Beat = FMath::Clamp(DeltaSeconds, 0.001f, 0.04f);
+	const RB::FVec3 Next = Line.Step({ Here.X, Here.Y, Here.Z }, { Push.X, Push.Y, 0 }, Beat);
+	Asked = ((FVector(Next.X, Next.Y, Next.Z) - Here) / Beat).GetClampedToMaxSize(RB::FLine::TopSpeed);
 	// Skim along the street and run up walls, instead of stopping dead against them.
 	FHitResult Block;
 	FCollisionQueryParams Params;
@@ -707,11 +709,14 @@ void ARBLatch::SlipPastProps()
 	Params.AddIgnoredActor(this);
 	FCollisionObjectQueryParams Kinds(ECC_WorldDynamic);
 	Kinds.AddObjectTypesToQuery(ECC_PhysicsBody);
+	Kinds.AddObjectTypesToQuery(ECC_Pawn);
 	GetWorld()->SweepMultiByObjectType(Hits, Here, Here + Move->Velocity * 0.15, FQuat::Identity, Kinds, FCollisionShape::MakeSphere(100.f), Params);
 	for (const FHitResult& Hit : Hits)
 	{
-		AActor* Prop = Cast<ARBProp>(Hit.GetActor());
-		if (!Prop || Passing.Contains(Prop)) continue;
+		AActor* Prop = Hit.GetActor();
+		const ARBCharacter* Who = Cast<ARBCharacter>(Prop);
+		// Foes, cars and buildings still get in the way.
+		if (!(Cast<ARBProp>(Prop) || (Who && !IsFoe(Who))) || Passing.Contains(Prop)) continue;
 		Hull->IgnoreActorWhenMoving(Prop, true);
 		Passing.Add(Prop);
 	}
