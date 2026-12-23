@@ -4,6 +4,7 @@
 #include "RBCharacter.h"
 #include "RBGrip.h"
 #include "Rules/RBLine.h"
+#include "Rules/RBShield.h"
 #include "RBHero.generated.h"
 
 class ARBNpc;
@@ -150,7 +151,7 @@ class ARBHero1 : public ARBHero
 public:
 	ARBHero1();
 	virtual void Tick(float DeltaSeconds) override;
-	virtual bool IsMirrorUp() const override { return bMirror || bDiving || AssistLeft > 0.f; }
+	virtual bool IsMirrorUp() const override { return !Flight.bOut && (bMirror || bDiving || AssistLeft > 0.f); }
 	virtual FVector MirrorDirection(const FVector& Incoming) const override;
 	virtual void TakeHit(float Amount, const FVector& Launch, AActor* Source, bool bBouncedBeam) override;
 	void HoldMirrorFor(float Seconds) { AssistLeft = Seconds; }
@@ -161,7 +162,12 @@ protected:
 	virtual void Companion(float DeltaSeconds) override;
 	virtual void OnHeavyLanding(float FallHeight) override;
 private:
-	void ThrowMirror();
+	// Throws the shield at whoever is nearest the crosshair, or at Foe.
+	void ThrowMirror(ARBCharacter* Foe = nullptr);
+	void FlyMirror(float DeltaSeconds);
+	// The next villain it bounces to, or home if there is none.
+	void Bounce();
+	void SmackWith(ARBCharacter* Foe, const FVector& Way);
 	// Comes down shield first on whatever he is looking at.
 	void Dive();
 	// The nearest officers still on their feet, up to a squad.
@@ -182,7 +188,12 @@ private:
 	float OnBack = 46.f;
 	bool bDiving = false;
 	float Raised = 0.f;
-	float ThrowIn = 0.f;
+	RB::FShieldFlight Flight;
+	TWeakObjectPtr<ARBCharacter> FlyTo;
+	TArray<TWeakObjectPtr<ARBCharacter>> Smacked;
+	FVector FlyPoint = FVector::ZeroVector; // where it is headed when that is not a person
+	float Spin = 0.f;
+	float ThrowIn = 0.f; // before he throws again when someone else is being played
 	float AssistLeft = 0.f;
 	bool bMirror = false;
 };

@@ -33,6 +33,8 @@ Captain Eagle gives the six nearest officers their orders with R (Y on a gamepad
 | Tap R at a civilian | Get trapped people out |
 | Hold R | Rally: they fall in behind him. Every 18 seconds the cry also gives officers and heroes nearby some health and 35% harder hits for 10 seconds |
 
+On the ground, E throws the star shield. It spins off to whoever is nearest the crosshair, bounces between up to five villains, chips walls and cars, and flies back to him. He cannot block with it until it is back.
+
 In the air, E is an eagle dive: he comes down shield first where you aim. When you play someone else, he sends officers without orders after nearby villains by himself. The numbers are in `Rules/RBSquad.h`.
 
 ## Fighting
@@ -163,6 +165,7 @@ Street gang, getaway trucks, runaway bus, bank robbery, rooftop rescue, then the
 - `Rules/RBLine.h`: the grapple swing. Tests: `Tests/line_test.cpp`.
 - `Rules/RBMind.h`: how crowds take turns and pick targets. Tests: `Tests/mind_test.cpp`.
 - `Rules/RBSquad.h`: what the police do when Captain Eagle points somewhere. Tests: `Tests/squad_test.cpp`.
+- `Rules/RBShield.h`: how the thrown shield flies. Tests: `Tests/shield_test.cpp`.
 - `Rules/RBView.h`: camera speed, limits and distance. Tests: `Tests/view_test.cpp`.
 - `Rules/RBPowers.h`: the numbers behind magnet, ice and size. Tests: `Tests/powers_test.cpp`. `RBPower` holds the powers and `RBIce` the ramps and walls.
 - `Rules/RBRooms.h`: where doors, stairs and furniture go.
