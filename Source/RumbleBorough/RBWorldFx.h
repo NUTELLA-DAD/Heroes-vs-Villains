@@ -3,8 +3,10 @@
 #include "CoreMinimal.h"
 #include "GameFramework/Actor.h"
 #include "RBArt.h"
+#include "Rules/RBBubble.h"
 #include "RBWorldFx.generated.h"
 
+class ARBCharacter;
 class UStaticMesh;
 class UStaticMeshComponent;
 
@@ -13,6 +15,18 @@ struct FRBPopup
 	FString Text;
 	FVector At;
 	FLinearColor Color;
+	float Age = 0.f;
+};
+
+// A comic book POW, drawn by the HUD where a blow landed. It stays there while the fight moves on.
+struct FRBBubble
+{
+	FVector At;
+	const char* Word;
+	RB::EHit Kind;
+	RB::EInkSide Side;
+	uint32 Seed;
+	float Life;
 	float Age = 0.f;
 };
 
@@ -40,10 +54,13 @@ public:
 	void Ring(const FVector& At, float Radius);
 	void BeamSegment(const FVector& From, const FVector& To, float Width, const FLinearColor& Color);
 	void Popup(const FString& Text, const FVector& At, const FLinearColor& Color);
+	// A comic bubble for a blow that landed. By and Victim may be null. Picks a word unless given one, in capitals.
+	void Smack(const FVector& At, RB::EHit Kind, const ARBCharacter* By, const ARBCharacter* Victim, const char* Word = nullptr);
 	void AddScore(int32 Points, const FString& Reason, const FVector& At);
 	void AddShake(float Amount) { Shake = FMath::Min(1.f, Shake + Amount); }
 
 	TArray<FRBPopup> Popups;
+	TArray<FRBBubble> Bubbles;
 	int32 Score = 0;
 	int32 Rescued = 0;
 	float Shake = 0.f;
@@ -82,6 +99,8 @@ private:
 	static constexpr int32 MaxChunks = 1100;
 	static constexpr int32 MaxPuffs = 600;
 	static constexpr int32 MaxHoles = 24;
+	static constexpr int32 MaxBubbles = 6;
+	const char* LastWord = nullptr;
 	TArray<FHole> Holes;
 	int32 NextHole = 0;
 	TArray<FChunk> Chunks;

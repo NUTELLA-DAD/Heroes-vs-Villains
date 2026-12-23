@@ -1,9 +1,12 @@
 #include "RBGameMode.h"
+#include "Camera/PlayerCameraManager.h"
+#include "CanvasItem.h"
 #include "Engine/Canvas.h"
 #include "Engine/Engine.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
 #include "GameFramework/CharacterMovementComponent.h"
+#include "GlobalRenderResources.h"
 #include "InputCoreTypes.h"
 #include "RBBoss.h"
 #include "RBCity.h"
@@ -188,6 +191,52 @@ void ARBHud::DrawFoes(const ARBHero* Hero, float W, float H, float U)
 	}
 }
 
+// The POW, KLAM and POP bubbles. Their shapes come from Rules/RBBubble.h.
+void ARBHud::DrawBubbles(const ARBWorldFx* Fx, float W, float H, float U)
+{
+	const APlayerController* PC = GetOwningPlayerController();
+	if (Fx->Bubbles.Num() == 0 || !PC || !PC->PlayerCameraManager) return;
+	FVector Eye;
+	FRotator Facing;
+	PC->GetPlayerViewPoint(Eye, Facing);
+	const double Lens = W * 0.5 / FMath::Tan(FMath::DegreesToRadians(PC->PlayerCameraManager->GetFOVAngle() * 0.5));
+	RB::FBubbleArt Art;
+	for (const FRBBubble& Bubble : Fx->Bubbles)
+	{
+		const FVector Spot = Project(Bubble.At, false);
+		float X = static_cast<float>(Spot.X), Y = static_cast<float>(Spot.Y);
+		if (Spot.Z <= 0.0 || X < 0.f || X > W || Y < 0.f || Y > H) continue;
+		// Smaller far away, but never too small to read, and never so big that it hides the fight.
+		const RB::FHitLook Look = RB::HitLook(Bubble.Kind);
+		const double Away = FMath::Max(100.0, (Bubble.At - Eye).Dot(Facing.Vector()));
+		const float Cap = FMath::Clamp(static_cast<float>(Look.Cap * Lens / Away), 16.f * U, Look.Cap * 1.1f * U);
+		const RB::FInkPoint Half = RB::FBubbleArt::Half(Bubble.Word, Cap);
+		// Up and to one side of the blow, so both fighters stay in view, and all of it on the screen.
+		X = FMath::Clamp(X + (Bubble.Seed & 1 ? 0.6f : -0.6f) * Half.X, Half.X, FMath::Max(Half.X, W - Half.X));
+		Y = FMath::Clamp(Y - Half.Y * 0.9f, Half.Y, FMath::Max(Half.Y, H - Half.Y));
+		Art.Draw(Bubble.Word, Bubble.Kind, Bubble.Seed, Bubble.Age, Bubble.Life, X, Y, Cap);
+		if (Art.Tris.empty()) continue;
+
+		TArray<FCanvasUVTri> Shapes;
+		Shapes.Reserve(static_cast<int32>(Art.Tris.size()));
+		for (const RB::FInkTri& Tri : Art.Tris)
+		{
+			const RB::FInkColor Ink = RB::InkColor(Tri.Ink, Bubble.Kind, Bubble.Side, Bubble.Seed);
+			const FLinearColor Color(FColor(Ink.R, Ink.G, Ink.B));
+			FCanvasUVTri& Shape = Shapes.AddDefaulted_GetRef();
+			Shape.V0_Pos = FVector2D(Tri.P[0].X, Tri.P[0].Y);
+			Shape.V1_Pos = FVector2D(Tri.P[1].X, Tri.P[1].Y);
+			Shape.V2_Pos = FVector2D(Tri.P[2].X, Tri.P[2].Y);
+			Shape.V0_Color = Color.CopyWithNewOpacity(Tri.Alpha[0]);
+			Shape.V1_Color = Color.CopyWithNewOpacity(Tri.Alpha[1]);
+			Shape.V2_Color = Color.CopyWithNewOpacity(Tri.Alpha[2]);
+		}
+		FCanvasTriangleItem Item(Shapes, GWhiteTexture);
+		Item.BlendMode = SE_BLEND_Translucent;
+		Canvas->DrawItem(Item);
+	}
+}
+
 void ARBHud::DrawHUD()
 {
 	Super::DrawHUD();
@@ -210,6 +259,7 @@ void ARBHud::DrawHUD()
 		DrawRect(Boss->IsCracked() ? FLinearColor(0.4f, 1.f, 1.f) : FLinearColor(0.85f, 0.25f, 0.12f), W * 0.25f + 3.f, 112.f * U + 3.f, (W * 0.5f - 6.f) * Boss->Health / Boss->MaxHealth, 22.f * U - 6.f);
 	}
 	DrawFoes(Hero, W, H, U);
+	DrawBubbles(Fx, W, H, U);
 	if (Hero->GetComboHits() > 1)
 	{
 		Centred(FString::Printf(TEXT("%d HITS"), Hero->GetComboHits()), W * 0.5f, H * 0.5f + 150.f * U, FMath::Min(3.2f, 1.7f + 0.12f * Hero->GetComboHits()) * U, Gold);
