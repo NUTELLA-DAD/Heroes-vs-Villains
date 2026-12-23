@@ -319,7 +319,9 @@ bool ARBCharacter::Struck(const RB::FStrike& S, float Amount, const FVector& Lau
 		if (bAir && S.Lift >= 0.f) Fly.Z = FMath::Max(Fly.Z, 360.0);
 		if (Fly.Z != 0.0) LaunchCharacter(Fly, true, true);
 		else GetCharacterMovement()->Velocity = Fly * 2.6;
-		StunTime = FMath::Max(StunTime, IsPlayerControlled() ? 0.16f : S.bHeavy ? 0.5f : 0.34f);
+		// The player only loses a combo to a heavy blow.
+		const bool bCarryOn = IsPlayerControlled() && !S.bHeavy && Combo.IsBusy();
+		if (!bCarryOn) StunTime = FMath::Max(StunTime, IsPlayerControlled() ? 0.16f : S.bHeavy ? 0.5f : 0.34f);
 		if ((S.bHeavy || bAir) && !bOut) KnockDown();
 	}
 	if (ARBWorldFx* Fx = ARBWorldFx::Get(GetWorld()))
@@ -644,7 +646,7 @@ void ARBCharacter::TakeHit(float Amount, const FVector& Launch, AActor* Source, 
 	{
 		if (MassRatio < 6.f) Grip->Drop();
 		LaunchCharacter(Launch.GetClampedToMaxSize(4500.0) / FMath::Max(1.f, MassRatio), false, false);
-		StunTime = FMath::Max(StunTime, IsPlayerControlled() ? 0.15f : 0.35f);
+		if (!(IsPlayerControlled() && Combo.IsBusy())) StunTime = FMath::Max(StunTime, IsPlayerControlled() ? 0.15f : 0.35f);
 		if (Launch.SizeSquared() > FMath::Square(950.0)) KnockDown();
 	}
 	if (Health <= 0.f)

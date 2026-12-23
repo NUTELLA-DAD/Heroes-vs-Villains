@@ -203,6 +203,7 @@ void ARBHero::Drive(const FRBInput& Input, float DeltaSeconds)
 		JumpWith(Input, DeltaSeconds);
 		if (Input.bHelp) HelpNearby(DeltaSeconds);
 	}
+	else if (!IsHeld() && !Talent && PunchPressed(Input)) Press(false, AimDirection()); // thrown as soon as they are able
 	Travel(Input);
 	if (Input.bLiftPressed && !IsHeld())
 	{
@@ -594,7 +595,11 @@ void ARBLatch::Swing(const FRBInput& Input, float DeltaSeconds)
 	FCollisionQueryParams Params;
 	Params.AddIgnoredActor(this);
 	const FCollisionObjectQueryParams Solid(ECC_WorldStatic);
-	if (GetWorld()->SweepSingleByObjectType(Block, Here, Here + Asked * 0.12, FQuat::Identity, Solid, FCollisionShape::MakeSphere(60.f), Params) && !Block.bStartPenetrating)
+	auto Meets = [&](const FVector& Way) { return GetWorld()->SweepSingleByObjectType(Block, Here, Here + Way, FQuat::Identity, Solid, FCollisionShape::MakeSphere(60.f), Params) && !Block.bStartPenetrating; };
+	// Going straight up a wall no longer runs into it, so also feel for one just ahead.
+	bool bMet = Meets(Asked * 0.12);
+	if (!bMet && Meets(Fore * 90.0) && FMath::Abs(Block.ImpactNormal.Z) < 0.5) { bMet = true; Asked += Fore * FMath::Max(0.0, 120.0 - Asked.Dot(Fore)); }
+	if (bMet)
 	{
 		const double Into = -Asked.Dot(Block.ImpactNormal);
 		if (Into > 0.0)
