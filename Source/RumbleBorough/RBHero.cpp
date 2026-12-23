@@ -101,8 +101,9 @@ ARBCharacter* ARBHero::AtCrosshair(float Range, double Cone, double Slack, TFunc
 		// Not those between the camera and him.
 		if ((At - GetActorLocation()).Dot(Way) < 0.0) continue;
 		if (Straight <= Straightest || (Straight < Cone && FMath::PointDistToLine(At, Way, Start) > Slack)) continue;
+		// Level with the hero, since the camera may be looking through a building behind them.
 		FHitResult Wall;
-		if (GetWorld()->LineTraceSingleByObjectType(Wall, Start, At + FVector(0, 0, 40), FCollisionObjectQueryParams(ECC_WorldStatic), FCollisionQueryParams())) continue;
+		if (GetWorld()->LineTraceSingleByObjectType(Wall, Start + Way * FMath::Max(0.0, Way.Dot(GetActorLocation() - Start)), At + FVector(0, 0, 40), FCollisionObjectQueryParams(ECC_WorldStatic), FCollisionQueryParams())) continue;
 		Straightest = Straight;
 		Best = *It;
 	}
