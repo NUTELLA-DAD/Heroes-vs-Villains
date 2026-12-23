@@ -98,6 +98,8 @@ public:
 	void GetFist(FVector& OutAt, FVector& OutAlong) const;
 	// Where the right hand's knuckles point, which is the way a pistol in it points.
 	FVector GetKnuckles() const;
+	// Where a line held by this character starts.
+	virtual FVector LineFrom() const { return GetActorLocation(); }
 	void ReplayMove(RB::EMove Move);
 	bool HasMove(RB::EMove Move) const;
 	void Swipe();
@@ -107,7 +109,7 @@ public:
 	// Powers.
 	URBPower* GetPower() const { return Talent; }
 	// How visible this character is to foes: less than 1 can only be seen from close by.
-	float Notice() const { return Talent ? Talent->Notice() : 1.f; }
+	virtual float Notice() const { return Talent ? Talent->Notice() : 1.f; }
 	// Scales the whole character, feet staying where they are.
 	void SetSize(float Scale, float Mass);
 	// Being sprayed with frost. Enough of it freezes them solid for a few seconds.
@@ -139,6 +141,12 @@ protected:
 	float Hardy = 1.f;
 	virtual void BuildBody();
 	virtual void OnKnockedOut(AActor* Source);
+	// A move only this character has, or Count.
+	virtual RB::EMove OwnMove() const { return RB::EMove::Count; }
+	// How fast the feet, or hands and feet, are going over whatever they are on.
+	virtual float StepSpeed() const { return static_cast<float>(GetVelocity().Size2D()); }
+	// Turns the body about its middle and shifts it, both relative to the upright capsule.
+	virtual void PoseBody(FQuat& Turn, FVector& Middle, float DeltaSeconds) {}
 	virtual void OnHeavyLanding(float FallHeight) {}
 	virtual void OnBlowLanded(const RB::FStrike& Blow, int32 Victims) {}
 	// Whether fists break walls and dent cars.

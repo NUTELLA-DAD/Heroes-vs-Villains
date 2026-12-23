@@ -8,8 +8,8 @@
 class ARBCharacter;
 class UStaticMeshComponent;
 
-// Latch's cable. She fires it; anyone strong enough can pick it up and swing whatever is on the end,
-// including Latch herself when nothing else is attached.
+// Gecko's tongue, once someone is stuck to it. Anyone strong enough can pick it up and swing whatever is on the end,
+// including Gecko himself when nothing else is attached.
 UCLASS()
 class ARBTether : public AActor
 {

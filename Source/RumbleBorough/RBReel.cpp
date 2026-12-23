@@ -8,6 +8,7 @@
 #include "RBCity.h"
 #include "RBCombat.h"
 #include "RBGameMode.h"
+#include "RBGecko.h"
 #include "RBHero.h"
 #include "RBNpc.h"
 #include "RBWeapon.h"
@@ -16,9 +17,9 @@ DEFINE_LOG_CATEGORY_STATIC(LogRBReel, Log, All);
 
 namespace
 {
-	enum : int32 { Combos, Guarding, GangFight, Swinging, Leading, Strength, SceneCount };
-	const TCHAR* Names[SceneCount] = { TEXT("combos"), TEXT("block and parry"), TEXT("gang fight"), TEXT("swinging"), TEXT("leading the police"), TEXT("strength") };
-	constexpr float Lengths[SceneCount] = { 9.f, 10.f, 18.f, 15.f, 24.f, 17.f };
+	enum : int32 { Combos, Guarding, GangFight, Swinging, Climbing, Leading, Strength, SceneCount };
+	const TCHAR* Names[SceneCount] = { TEXT("combos"), TEXT("block and parry"), TEXT("gang fight"), TEXT("swinging"), TEXT("climbing"), TEXT("leading the police"), TEXT("strength") };
+	constexpr float Lengths[SceneCount] = { 9.f, 10.f, 18.f, 15.f, 17.f, 24.f, 17.f };
 }
 
 ARBReel::ARBReel()
@@ -52,7 +53,8 @@ void ARBReel::Begin(int32 Next)
 	Scene = Next;
 	Clock = Before = TapIn = 0.f;
 	Taps = BestCombo = Hooks = 0;
-	TopSpeed = 0.0;
+	TopSpeed = Crawled = Highest = 0.0;
+	bFlung = bHid = false;
 	ARBPlayerController* PC = Cast<ARBPlayerController>(GetWorld()->GetFirstPlayerController());
 	ARBGameMode* Mode = GetWorld()->GetAuthGameMode<ARBGameMode>();
 	if (!PC || !Mode) return;
@@ -62,12 +64,30 @@ void ARBReel::Begin(int32 Next)
 		PC->ConsoleCommand(TEXT("quit"));
 		return;
 	}
-	PC->Play(Scene == Swinging ? 1 : Scene == Strength ? 0 : 2);
+	PC->Play(Scene == Swinging || Scene == Climbing ? 1 : Scene == Strength ? 0 : 2);
 	Star = Cast<ARBHero>(PC->GetPawn());
 	for (ARBHero* One : Mode->Heroes) if (One && One != Star.Get()) One->SetActorLocation(FVector(-RB::Shore + 350, -3000 + 300 * FMath::RandRange(0, 5), 200), false, nullptr, ETeleportType::TeleportPhysics);
 	Stage = Scene == Swinging ? FVector(-RB::HalfX + 1500, 0, 110) : FVector(2000, 0, 110);
 	Star->SetActorLocation(Stage, false, nullptr, ETeleportType::TeleportPhysics);
 	PC->SetControlRotation(FRotator(-6, 0, 0));
+	if (Scene == Climbing)
+	{
+		// Starts a few steps from the nearest building on either side of the street.
+		double Nearest = 1e9;
+		for (const FVector& Way : { FVector::RightVector, FVector::LeftVector })
+		{
+			FHitResult Wall;
+			const FVector From = Stage + FVector(0, 0, 150);
+			if (!GetWorld()->LineTraceSingleByObjectType(Wall, From, From + Way * 6000.0, FCollisionObjectQueryParams(ECC_WorldStatic)) || Wall.Distance > Nearest) continue;
+			Nearest = Wall.Distance;
+			WallWay = Way;
+		}
+		if (Nearest < 1e8) Stage += WallWay * (Nearest - 260.0);
+		else UE_LOG(LogRBReel, Warning, TEXT("No wall to climb"));
+		Star->SetActorLocation(Stage, false, nullptr, ETeleportType::TeleportPhysics);
+		PC->SetControlRotation(WallWay.Rotation());
+		for (int32 I = 0; I < 3; ++I) Thug(WallWay * -900.0 + FVector((I - 1) * 420, 0, 0), I);
+	}
 	Blows = Star->GetBlowCount();
 	if (Scene == Combos) for (int32 I = 0; I < 3; ++I) Thug(FVector(330 + I * 260, (I % 2 ? 170 : -60), 0), 0);
 	if (Scene == Guarding) for (int32 I = 0; I < 3; ++I) Thug(FVector(420, (I - 1) * 260, 0), 0);
@@ -156,6 +176,36 @@ FRBInput ARBReel::AutoSwing(float DeltaSeconds)
 	return In;
 }
 
+FRBInput ARBReel::Climb(float DeltaSeconds)
+{
+	FRBInput In;
+	APlayerController* PC = GetWorld()->GetFirstPlayerController();
+	const ARBGecko* Gecko = Cast<ARBGecko>(Star.Get());
+	if (!Gecko || !PC) return In;
+	auto At = [this](float When) { return Before < When && Clock >= When; };
+	auto During = [this](float From, float To) { return Clock >= From && Clock < To; };
+	// Looks at the wall while climbing, then back over his shoulder at the street.
+	const ARBCharacter* Foe = RBCombat::NearestFoe(Star.Get(), 5000.f);
+	const FRotator View = Clock < 6.f || !Foe ? FRotator(8, WallWay.Rotation().Yaw, 0) : (Foe->GetActorLocation() - Star->GetActorLocation()).Rotation();
+	PC->SetControlRotation(FMath::RInterpTo(PC->GetControlRotation(), View, DeltaSeconds, 7.f));
+	if (During(0.5f, 3.6f)) In.Move.Y = 1.0;
+	else if (During(3.6f, 5.6f)) In.Move.X = 1.0;
+	In.bJumpPressed = At(0.9f) || At(14.4f);
+	In.bJump = During(0.9f, 1.2f) || During(14.4f, 14.8f);
+	// Two quick strikes, then a long one that brings someone back.
+	In.bGrabPressed = At(7.2f) || At(10.2f);
+	In.bGrab = During(7.2f, 7.25f) || During(10.2f, 11.4f);
+	In.bPrimaryPressed = In.bPrimary = At(8.6f);
+	In.bCommandPressed = At(12.6f);
+	if (Gecko->IsClinging()) Crawled += Star->GetVelocity().Size() * DeltaSeconds;
+	Highest = FMath::Max(Highest, Star->GetActorLocation().Z);
+	bFlung |= Gecko->HasSomeone();
+	bHid |= Gecko->IsHidden();
+	if (At(3.5f) || At(6.5f)) UE_LOG(LogRBReel, Display, TEXT("Gecko on the wall: %s, height %.0f cm"), Gecko->IsClinging() ? TEXT("yes") : TEXT("no"), Star->GetActorLocation().Z);
+	if (At(16.5f)) UE_LOG(LogRBReel, Display, TEXT("Gecko: crawled %.0f cm, highest %.0f cm, %d tongue strikes landed, caught someone %s, hid %s"), Crawled, Highest, Gecko->GetLashes(), bFlung ? TEXT("yes") : TEXT("no"), bHid ? TEXT("yes") : TEXT("no"));
+	return In;
+}
+
 // Bulk: a pitch, a spin throw, a charge, then the highest leap and a slam, all at whoever is nearest.
 FRBInput ARBReel::Strongman(float DeltaSeconds)
 {
@@ -222,7 +272,7 @@ FRBInput ARBReel::Lead(float DeltaSeconds)
 void ARBReel::Film(float DeltaSeconds)
 {
 	APlayerController* PC = GetWorld()->GetFirstPlayerController();
-	const bool bOwnView = Scene == GangFight || Scene == Swinging || Scene == Leading || Scene == Strength;
+	const bool bOwnView = Scene == GangFight || Scene == Swinging || Scene == Climbing || Scene == Leading || Scene == Strength;
 	AActor* Wanted = bOwnView ? static_cast<AActor*>(Star.Get()) : this;
 	PC->bAutoManageActiveCameraTarget = false;
 	if (PC->GetViewTarget() != Wanted) PC->SetViewTarget(Wanted);
@@ -241,7 +291,7 @@ void ARBReel::Tick(float DeltaSeconds)
 	Before = Clock;
 	Clock += DeltaSeconds;
 	if (Clock > Lengths[Scene]) { Begin(Scene + 1); return; }
-	const FRBInput In = Scene == Combos ? Script(DeltaSeconds) : Scene == Swinging ? AutoSwing(DeltaSeconds) : Scene == Leading ? Lead(DeltaSeconds) : Scene == Strength ? Strongman(DeltaSeconds) : AutoFight(DeltaSeconds);
+	const FRBInput In = Scene == Combos ? Script(DeltaSeconds) : Scene == Swinging ? AutoSwing(DeltaSeconds) : Scene == Climbing ? Climb(DeltaSeconds) : Scene == Leading ? Lead(DeltaSeconds) : Scene == Strength ? Strongman(DeltaSeconds) : AutoFight(DeltaSeconds);
 	Star->Drive(In, DeltaSeconds);
 	BestCombo = FMath::Max(BestCombo, Star->GetComboHits());
 	TopSpeed = FMath::Max(TopSpeed, Star->GetVelocity().Size());

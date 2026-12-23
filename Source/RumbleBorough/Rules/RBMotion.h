@@ -12,7 +12,7 @@
 namespace RB
 {
 	enum class EMove { Idle, Walk, Run, Panic, Wave, Jump, Fall, Land, Attack, AttackB, Guard, Hit, Lift, Hold, Throw, Lower, Scoop, Cradle, SetDown, Held, Cradled, Rip, Bat, Swing, Aim, Shoot,
-		Stance, Jab, Cross, Uppercut, Kick, Heavy, Block, BlockHit, Dodge, HitB, Down, GetUp, Pitch, Spin, Count };
+		Stance, Jab, Cross, Uppercut, Kick, Heavy, Block, BlockHit, Dodge, HitB, Down, GetUp, Pitch, Spin, Dangle, Lash, Cling, Crawl, Count };
 	constexpr int MoveCount = static_cast<int>(EMove::Count);
 
 	// Walk, Run and Panic share one step cycle.
@@ -24,7 +24,7 @@ namespace RB
 		{
 		case EMove::Jump: case EMove::Land: case EMove::Attack: case EMove::AttackB: case EMove::Hit: case EMove::Lift: case EMove::Throw:
 		case EMove::Lower: case EMove::Scoop: case EMove::SetDown: case EMove::Rip: case EMove::Swing: case EMove::Shoot:
-		case EMove::Jab: case EMove::Cross: case EMove::Uppercut: case EMove::Kick: case EMove::Heavy: case EMove::BlockHit: case EMove::Dodge: case EMove::HitB: case EMove::Down: case EMove::GetUp: case EMove::Pitch: return true;
+		case EMove::Jab: case EMove::Cross: case EMove::Uppercut: case EMove::Kick: case EMove::Heavy: case EMove::BlockHit: case EMove::Dodge: case EMove::HitB: case EMove::Down: case EMove::GetUp: case EMove::Pitch: case EMove::Lash: return true;
 		default: return false;
 		}
 	}
@@ -35,6 +35,8 @@ namespace RB
 		float Length[MoveCount] = {};
 		// Distance covered by one full step cycle, in the same units as speed.
 		float WalkCycle = 90.f, RunCycle = 308.f;
+		// The same for crawling up a wall. The one body that can sets its own.
+		float CrawlCycle = 90.f;
 
 		float Weight[MoveCount] = {}; // hips and legs
 		float Upper[MoveCount] = {};  // everything above the hips
@@ -96,6 +98,7 @@ namespace RB
 				const EMove M = static_cast<EMove>(I);
 				if (Length[I] <= 0.f) continue;
 				if (IsStep(M)) Time[I] = Phase * Length[I];
+				else if (M == EMove::Crawl) Time[I] = std::fmod(Time[I] + Pace * Dt / std::max(CrawlCycle, 1.f) * Length[I], Length[I]);
 				else if (IsOnce(M)) Time[I] = std::min(Time[I] + Dt, Length[I]);
 				else Time[I] = std::fmod(Time[I] + Dt, Length[I]);
 			}
@@ -120,6 +123,10 @@ namespace RB
 		{
 			Redirect(Goal, EMove::Pitch, EMove::Throw);
 			Redirect(Goal, EMove::Spin, EMove::Hold);
+			Redirect(Goal, EMove::Dangle, EMove::Fall);
+			Redirect(Goal, EMove::Lash, EMove::Attack);
+			Redirect(Goal, EMove::Crawl, EMove::Cling);
+			Redirect(Goal, EMove::Cling, EMove::Fall);
 			Redirect(Goal, EMove::Jab, EMove::AttackB);
 			for (const EMove M : { EMove::Cross, EMove::Uppercut, EMove::Kick, EMove::Heavy }) Redirect(Goal, M, EMove::Attack);
 			Redirect(Goal, EMove::BlockHit, EMove::Block);
