@@ -94,6 +94,8 @@ ARBCharacter* ARBHero::AtCrosshair(float Range, double Cone, double Slack, TFunc
 		if (*It == this || It->IsOut() || !Fits(*It) || FVector::Dist(It->GetActorLocation(), GetActorLocation()) > Range) continue;
 		const FVector At = It->GetActorLocation();
 		const double Straight = (At - Eye).GetSafeNormal().Dot(Way);
+		// Not those between the camera and him.
+		if ((At - GetActorLocation()).Dot(Way) < 0.0) continue;
 		if (Straight <= Straightest || (Straight < Cone && FMath::PointDistToLine(At, Way, Eye) > Slack)) continue;
 		FHitResult Wall;
 		if (GetWorld()->LineTraceSingleByObjectType(Wall, Eye, At + FVector(0, 0, 40), FCollisionObjectQueryParams(ECC_WorldStatic), FCollisionQueryParams())) continue;
