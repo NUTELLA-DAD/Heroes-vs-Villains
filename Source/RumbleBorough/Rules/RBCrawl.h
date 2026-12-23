@@ -13,7 +13,7 @@ namespace RB
 {
 	struct FCrawl
 	{
-		static constexpr double Speed = 460.0;
+		static constexpr double Speed = 360.0;
 		// Wall covered by one cycle of the crawl, and how far the middle of the body stays off the wall. Both come from gecko.py, at Gecko's size.
 		static constexpr double Cycle = 89.6, Belly = 34.6;
 		// How far the middle of the capsule stays off the wall.

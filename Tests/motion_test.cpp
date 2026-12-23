@@ -57,16 +57,16 @@ int main()
 	Check(W(Plain, EMove::Throw) > 0.99f, "a body that can not pitch throws instead");
 	for (int I = 0; I < 120; ++I) Plain.Update(EMove::Spin, 0, 1 / 60.f);
 	Check(W(Plain, EMove::Hold) > 0.99f, "a body that can not spin holds on instead");
-	for (int I = 0; I < 120; ++I) Plain.Update(EMove::Crawl, 460, 1 / 60.f);
+	for (int I = 0; I < 120; ++I) Plain.Update(EMove::Crawl, 360, 1 / 60.f);
 	Check(W(Plain, EMove::Fall) > 0.99f, "a body that can not crawl just hangs in the air");
 
 	FMotionMix Climber = Full();
 	Climber.CrawlCycle = 89.6f;
 	const int Crawl = static_cast<int>(EMove::Crawl);
 	Climber.Length[Crawl] = .8f; Climber.Length[static_cast<int>(EMove::Cling)] = 2.f;
-	for (int I = 0; I < 120; ++I) Climber.Update(EMove::Crawl, 460, 1 / 60.f);
+	for (int I = 0; I < 120; ++I) Climber.Update(EMove::Crawl, 360, 1 / 60.f);
 	float Cycles = 0;
-	for (int I = 0; I < 60; ++I) { const float T = Climber.Time[Crawl]; Climber.Update(EMove::Crawl, 460, 1 / 60.f); Cycles += (Climber.Time[Crawl] - T) / .8f + (Climber.Time[Crawl] < T ? 1 : 0); }
-	Check(std::fabs(Cycles - 460 / 89.6f) < 0.06f, "hands and feet match the wall crawled, so they do not slide");
+	for (int I = 0; I < 60; ++I) { const float T = Climber.Time[Crawl]; Climber.Update(EMove::Crawl, 360, 1 / 60.f); Cycles += (Climber.Time[Crawl] - T) / .8f + (Climber.Time[Crawl] < T ? 1 : 0); }
+	Check(std::fabs(Cycles - 360 / 89.6f) < 0.06f, "hands and feet match the wall crawled, so they do not slide");
 	std::puts("All motion tests passed");
 }
