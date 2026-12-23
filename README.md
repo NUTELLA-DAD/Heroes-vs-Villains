@@ -44,7 +44,7 @@ His punches send people 50% further, and heavy ones throw them through walls. Li
 | Shift on a wall | Drops off |
 | Tap E, or the left button on a wall | Tongue strike, up to 26 meters away. Stings most at the tip and takes weapons out of hands |
 | Hold E | Grabs a person and reels them in. Let go to fling a villain where you aim; civilians are set down gently. Aimed at a wall, a car or someone huge, it pulls him over there instead |
-| R | Blends into the background for 6 seconds. Foes only notice him from close by, and the first blow sends them twice as far and hurts more. That blow, or being hit, ends it |
+| R | Blends into the background for 6 seconds. Foes only notice him from close by, and the first blow sends them twice as far and hurts more. That blow, or being hit after the first second, ends it |
 
 The numbers are in `Rules/RBCrawl.h` and `Rules/RBLine.h`.
 

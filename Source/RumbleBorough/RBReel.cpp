@@ -55,7 +55,8 @@ void ARBReel::Begin(int32 Next)
 	Clock = Before = TapIn = 0.f;
 	Taps = BestCombo = Hooks = 0;
 	TopSpeed = Crawled = Highest = 0.0;
-	bFlung = bHid = false;
+	bFlung = false;
+	Hidden = 0.0;
 	ARBPlayerController* PC = Cast<ARBPlayerController>(GetWorld()->GetFirstPlayerController());
 	ARBGameMode* Mode = GetWorld()->GetAuthGameMode<ARBGameMode>();
 	if (!PC || !Mode) return;
@@ -206,9 +207,9 @@ FRBInput ARBReel::Climb(float DeltaSeconds)
 	if (Gecko->IsClinging()) Crawled += Star->GetVelocity().Size() * DeltaSeconds;
 	Highest = FMath::Max(Highest, Star->GetActorLocation().Z);
 	bFlung |= Gecko->HasSomeone();
-	bHid |= Gecko->IsHidden();
+	if (Gecko->IsHidden()) Hidden += DeltaSeconds;
 	if (At(3.5f) || At(6.5f)) UE_LOG(LogRBReel, Display, TEXT("Gecko on the wall: %s, height %.0f cm"), Gecko->IsClinging() ? TEXT("yes") : TEXT("no"), Star->GetActorLocation().Z);
-	if (At(16.5f)) UE_LOG(LogRBReel, Display, TEXT("Gecko: crawled %.0f cm, highest %.0f cm, %d tongue strikes landed, caught someone %s, hid %s"), Crawled, Highest, Gecko->GetLashes(), bFlung ? TEXT("yes") : TEXT("no"), bHid ? TEXT("yes") : TEXT("no"));
+	if (At(16.5f)) UE_LOG(LogRBReel, Display, TEXT("Gecko: crawled %.0f cm, highest %.0f cm, %d tongue strikes landed, caught someone %s, hid for %.1f s"), Crawled, Highest, Gecko->GetLashes(), bFlung ? TEXT("yes") : TEXT("no"), Hidden);
 	return In;
 }
 
@@ -279,12 +280,19 @@ FRBInput ARBReel::Lead(float DeltaSeconds)
 void ARBReel::Film(float DeltaSeconds)
 {
 	APlayerController* PC = GetWorld()->GetFirstPlayerController();
-	const bool bOwnView = Scene == GangFight || Scene == Swinging || Scene == Climbing || Scene == Leading || Scene == Strength;
+	const bool bOwnView = Scene == GangFight || Scene == Swinging || (Scene == Climbing && Clock < 6.f) || Scene == Leading || Scene == Strength;
 	AActor* Wanted = bOwnView ? static_cast<AActor*>(Star.Get()) : this;
 	PC->bAutoManageActiveCameraTarget = false;
 	if (PC->GetViewTarget() != Wanted) PC->SetViewTarget(Wanted);
 	const ARBCharacter* Foe = RBCombat::NearestFoe(Star.Get(), 1200.f);
 	const FVector Middle = Foe ? (Star->GetActorLocation() + Foe->GetActorLocation()) * 0.5 : Star->GetActorLocation();
+	if (Scene == Climbing)
+	{
+		// From out over the street, to see his face and where the tongue comes from.
+		const FVector Mid = Star->GetActorLocation(), Eye = Mid - WallWay * 420.0 + FVector(330, 0, 60);
+		SetActorLocationAndRotation(Eye, (Mid - Eye).Rotation());
+		return;
+	}
 	Look = FMath::VInterpTo(Look, Middle, DeltaSeconds, 5.f);
 	const FVector At = Look + FVector(-120, -560, 95);
 	SetActorLocationAndRotation(At, (Look + FVector(0, 0, 15) - At).Rotation());
