@@ -30,7 +30,7 @@ Captain Eagle gives the six nearest officers their orders with R (Y on a gamepad
 |---|---|
 | Tap R at a villain, or at a spot with villains around it | Attack. They share the villains out, clear the area, then guard it for 20 seconds |
 | Tap R at quiet ground | Hold that point for a minute, marked with a flag. They fight whoever comes near, but are not lured away |
-| Tap R at a civilian | Get trapped people out |
+| Tap R at a civilian, with trapped people nearby | Get trapped people out |
 | Hold R | Rally: they fall in behind him. Every 18 seconds the cry also gives officers and heroes nearby some health and 35% harder hits for 10 seconds |
 
 On the ground, E throws the star shield. It spins off to whoever is nearest the crosshair, bounces between up to five villains, chips walls and cars, and flies back to him. He cannot block with it until it is back.

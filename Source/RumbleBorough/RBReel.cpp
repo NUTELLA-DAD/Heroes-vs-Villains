@@ -47,6 +47,7 @@ void ARBReel::Begin(int32 Next)
 	Crew.Empty();
 	for (const TWeakObjectPtr<ARBNpc>& One : Officers) if (One.IsValid()) One->Destroy();
 	Officers.Empty();
+	if (Bystander.IsValid()) Bystander->Destroy();
 	ShieldHits = 0;
 	bCaught = bDived = false;
 	Scene = Next;
@@ -77,6 +78,8 @@ void ARBReel::Begin(int32 Next)
 		for (int32 I = 0; I < 4; ++I) Thug(FVector(1300 + 200 * (I / 2), (I % 2 ? 200 : -200), 0), I % 2);
 		for (int32 I = 0; I < 5; ++I) Officers.Add(ARBNpc::Spawn(GetWorld(), ERBTeam::Police, Stage + FVector(-350 - 150 * (I / 2), (I % 2 ? 200 : -200), 0)));
 	}
+	// Someone right in the line of sight, who must not draw the order away from the gang.
+	if (Scene == Leading) Bystander = ARBNpc::Spawn(GetWorld(), ERBTeam::Civilian, Stage + FVector(420, 40, 0));
 	Look = Stage + FVector(150, 0, 20);
 	UE_LOG(LogRBReel, Display, TEXT("Scene: %s"), Names[Scene]);
 }

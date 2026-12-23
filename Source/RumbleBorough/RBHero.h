@@ -27,7 +27,10 @@ public:
 	void Drive(const FRBInput& Input, float DeltaSeconds);
 	bool IsPlayed() const;
 	FVector AimDirection() const;
-	FVector AimPoint(float Range, FHitResult* OutHit = nullptr) const;
+	// Without bPeople, it looks past everyone to whatever is behind them.
+	FVector AimPoint(float Range, FHitResult* OutHit = nullptr, bool bPeople = true) const;
+	// Whoever fits and is nearest the crosshair, with no wall in between. Cone is the cosine of how far off it they may be.
+	ARBCharacter* AtCrosshair(float Range, double Cone, TFunctionRef<bool(const ARBCharacter*)> Fits) const;
 
 	FString Controls;
 	FString Blurb;
@@ -195,6 +198,7 @@ private:
 	TArray<TWeakObjectPtr<ARBCharacter>> Smacked;
 	FVector FlyPoint = FVector::ZeroVector; // where it is headed when that is not a person
 	float Spin = 0.f;
+	float WindUp = 0.f; // the arm swings before the shield leaves it
 	float ThrowIn = 0.f; // before he throws again when someone else is being played
 	float AssistLeft = 0.f;
 	bool bMirror = false;

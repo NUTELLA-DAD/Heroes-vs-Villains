@@ -38,6 +38,7 @@ private:
 	TWeakObjectPtr<ARBHero> Star;
 	TArray<TWeakObjectPtr<ARBNpc>> Crew;
 	TArray<TWeakObjectPtr<ARBNpc>> Officers;
+	TWeakObjectPtr<ARBNpc> Bystander;
 	int32 ShieldHits = 0;
 	bool bCaught = false, bDived = false;
 	FVector Stage = FVector::ZeroVector;
