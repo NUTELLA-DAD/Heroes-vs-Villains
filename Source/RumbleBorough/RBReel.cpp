@@ -16,9 +16,9 @@ DEFINE_LOG_CATEGORY_STATIC(LogRBReel, Log, All);
 
 namespace
 {
-	enum : int32 { Combos, Guarding, GangFight, Swinging, Strength, SceneCount };
-	const TCHAR* Names[SceneCount] = { TEXT("combos"), TEXT("block and parry"), TEXT("gang fight"), TEXT("swinging"), TEXT("strength") };
-	constexpr float Lengths[SceneCount] = { 9.f, 10.f, 18.f, 15.f, 17.f };
+	enum : int32 { Combos, Guarding, GangFight, Swinging, Leading, Strength, SceneCount };
+	const TCHAR* Names[SceneCount] = { TEXT("combos"), TEXT("block and parry"), TEXT("gang fight"), TEXT("swinging"), TEXT("leading the police"), TEXT("strength") };
+	constexpr float Lengths[SceneCount] = { 9.f, 10.f, 18.f, 15.f, 24.f, 17.f };
 }
 
 ARBReel::ARBReel()
@@ -45,6 +45,10 @@ void ARBReel::Begin(int32 Next)
 	Report();
 	for (const TWeakObjectPtr<ARBNpc>& One : Crew) if (One.IsValid()) One->Destroy();
 	Crew.Empty();
+	for (const TWeakObjectPtr<ARBNpc>& One : Officers) if (One.IsValid()) One->Destroy();
+	Officers.Empty();
+	ShieldHits = 0;
+	bCaught = bDived = false;
 	Scene = Next;
 	Clock = Before = TapIn = 0.f;
 	Taps = BestCombo = Hooks = 0;
@@ -68,6 +72,11 @@ void ARBReel::Begin(int32 Next)
 	if (Scene == Combos) for (int32 I = 0; I < 3; ++I) Thug(FVector(330 + I * 260, (I % 2 ? 170 : -60), 0), 0);
 	if (Scene == Guarding) for (int32 I = 0; I < 3; ++I) Thug(FVector(420, (I - 1) * 260, 0), 0);
 	if (Scene == GangFight || Scene == Strength) for (int32 I = 0; I < 9; ++I) Thug(FVector(900 + 130 * (I % 3), (I / 3 - 1) * 330, 0), I % 4 == 3 ? 2 : 1);
+	if (Scene == Leading)
+	{
+		for (int32 I = 0; I < 4; ++I) Thug(FVector(1300 + 200 * (I / 2), (I % 2 ? 200 : -200), 0), I % 2);
+		for (int32 I = 0; I < 5; ++I) Officers.Add(ARBNpc::Spawn(GetWorld(), ERBTeam::Police, Stage + FVector(-350 - 150 * (I / 2), (I % 2 ? 200 : -200), 0)));
+	}
 	Look = Stage + FVector(150, 0, 20);
 	UE_LOG(LogRBReel, Display, TEXT("Scene: %s"), Names[Scene]);
 }
@@ -164,10 +173,56 @@ FRBInput ARBReel::Strongman(float DeltaSeconds)
 	return In;
 }
 
+void ARBReel::LogSquad(const TCHAR* When) const
+{
+	int32 Orders[5] = {}, Out = 0;
+	double Furthest = 0.0;
+	for (const TWeakObjectPtr<ARBNpc>& One : Officers)
+	{
+		if (!One.IsValid() || One->IsOut()) { ++Out; continue; }
+		++Orders[static_cast<int32>(One->GetOrder())];
+		Furthest = FMath::Max(Furthest, FVector::Dist2D(One->GetActorLocation(), Star->GetActorLocation()));
+	}
+	UE_LOG(LogRBReel, Display, TEXT("%s: %d on patrol, %d holding, %d attacking, %d evacuating, %d following, %d out, furthest %.0f cm from the leader"), When,
+		Orders[0], Orders[1], Orders[2], Orders[3], Orders[4], Out, Furthest);
+}
+
+FRBInput ARBReel::Lead(float DeltaSeconds)
+{
+	FRBInput In;
+	APlayerController* PC = GetWorld()->GetFirstPlayerController();
+	const ARBHero1* Captain = Cast<ARBHero1>(Star.Get());
+	if (!Captain || !PC) return In;
+	auto At = [this](float When) { return Before < When && Clock >= When; };
+	auto During = [this](float From, float To) { return Clock >= From && Clock < To; };
+	// Looks at the gang, then at quiet ground behind him.
+	const ARBCharacter* Foe = RBCombat::NearestFoe(Star.Get(), 5000.f);
+	const FVector To = Foe ? Foe->GetActorLocation() - Star->GetActorLocation() - FVector(0, 0, 60) : FVector::ForwardVector;
+	FRotator View = Clock < 9.f && Foe ? To.Rotation() : FRotator(-14, 180, 0);
+	PC->SetControlRotation(FMath::RInterpTo(PC->GetControlRotation(), View, DeltaSeconds, 8.f));
+	// Two taps, then a long press.
+	In.bCommandPressed = At(1.f) || At(11.f) || At(17.f);
+	In.bCommand = During(1.f, 1.1f) || During(11.f, 11.1f) || During(17.f, 17.7f);
+	In.bGrabPressed = At(1.8f) || At(5.f) || At(21.9f);
+	In.bJumpPressed = At(21.5f);
+	In.bJump = During(21.5f, 21.9f);
+	ShieldHits = FMath::Max(ShieldHits, Captain->GetFlight().Hits);
+	bCaught |= Clock > 2.f && !Captain->GetFlight().bOut;
+	bDived |= Captain->IsDiving();
+	if (At(1.5f)) LogSquad(TEXT("Told to attack"));
+	if (At(8.f)) LogSquad(TEXT("After the attack"));
+	if (At(11.5f)) LogSquad(TEXT("Told to hold"));
+	if (At(16.5f)) LogSquad(TEXT("Holding"));
+	if (At(18.f)) LogSquad(TEXT("Rallied"));
+	if (At(21.f)) LogSquad(TEXT("Following"));
+	if (At(23.5f)) UE_LOG(LogRBReel, Display, TEXT("Shield: most hits in one throw %d, caught %s, dived %s, inspired %s"), ShieldHits, bCaught ? TEXT("yes") : TEXT("no"), bDived ? TEXT("yes") : TEXT("no"), Star->IsInspired() ? TEXT("yes") : TEXT("no"));
+	return In;
+}
+
 void ARBReel::Film(float DeltaSeconds)
 {
 	APlayerController* PC = GetWorld()->GetFirstPlayerController();
-	const bool bOwnView = Scene == GangFight || Scene == Swinging || Scene == Strength;
+	const bool bOwnView = Scene == GangFight || Scene == Swinging || Scene == Leading || Scene == Strength;
 	AActor* Wanted = bOwnView ? static_cast<AActor*>(Star.Get()) : this;
 	PC->bAutoManageActiveCameraTarget = false;
 	if (PC->GetViewTarget() != Wanted) PC->SetViewTarget(Wanted);
@@ -186,7 +241,7 @@ void ARBReel::Tick(float DeltaSeconds)
 	Before = Clock;
 	Clock += DeltaSeconds;
 	if (Clock > Lengths[Scene]) { Begin(Scene + 1); return; }
-	const FRBInput In = Scene == Combos ? Script(DeltaSeconds) : Scene == Swinging ? AutoSwing(DeltaSeconds) : Scene == Strength ? Strongman(DeltaSeconds) : AutoFight(DeltaSeconds);
+	const FRBInput In = Scene == Combos ? Script(DeltaSeconds) : Scene == Swinging ? AutoSwing(DeltaSeconds) : Scene == Leading ? Lead(DeltaSeconds) : Scene == Strength ? Strongman(DeltaSeconds) : AutoFight(DeltaSeconds);
 	Star->Drive(In, DeltaSeconds);
 	BestCombo = FMath::Max(BestCombo, Star->GetComboHits());
 	TopSpeed = FMath::Max(TopSpeed, Star->GetVelocity().Size());

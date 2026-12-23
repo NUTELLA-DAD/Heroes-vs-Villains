@@ -174,6 +174,8 @@ public:
 	virtual FVector MirrorDirection(const FVector& Incoming) const override;
 	virtual void TakeHit(float Amount, const FVector& Launch, AActor* Source, bool bBouncedBeam) override;
 	void HoldMirrorFor(float Seconds) { AssistLeft = Seconds; }
+	const RB::FShieldFlight& GetFlight() const { return Flight; }
+	bool IsDiving() const { return bDiving; }
 protected:
 	virtual void BuildBody() override;
 	virtual void UsePowers(const FRBInput& Input, float DeltaSeconds) override;

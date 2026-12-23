@@ -60,8 +60,11 @@ In the air, E is an eagle dive: he comes down shield first where you aim. When y
 
 Blocks only cover the front, and enough heavy blows break one. Enemies use the same moves and rules. Only a few attack at once; the rest circle, and those with guns shoot from cover. Two teammates help at a time and leave the last blow to you.
 
+## Hit bubbles
+Blows that land burst into a comic book bubble. Light punches say POP, BIFF or SMACK, heavy ones KLAM or WHAM, and a knockout or a slam gets the biggest. Yours are yellow, blue and red; purple ones with green letters are hits on you or by villains. Words, colors, sizes and how long they stay are in `Source/RumbleBorough/Rules/RBBubble.h`. No import is needed.
+
 ## Watching it play itself
-`UnrealEditor.exe RumbleBorough.uproject -game -Reel` plays a combo, a block, a gang fight, a run of swings and Bulk's throws and slam, writes the results to the log, and closes. `-Showcase` knocks buildings down instead.
+`UnrealEditor.exe RumbleBorough.uproject -game -Reel` plays a combo, a block, a gang fight, a run of swings, the police following orders, and Bulk's throws and slam, writes the results to the log, and closes. `-Showcase` knocks buildings down instead.
 
 ## Camera
 The mouse or right stick turns the view, and the wheel sets how far back it sits. Press minus or plus to change the turning speed, and I to invert up and down; the game remembers all three. Only walls and ceilings bring the camera closer, and people and cars never do.
@@ -175,6 +178,7 @@ Street gang, getaway trucks, runaway bus, bank robbery, rooftop rescue, then the
 - `Rules/RBBulk.h`: how high Bulk leaps, how hard he slams and how long he charges. Tests: `Tests/bulk_test.cpp`.
 - `Rules/RBTraffic.h` and `Rules/RBSpan.h`: lanes, lights and what holds the bridge up. Tests: `Tests/traffic_test.cpp`. `RBTraffic`, `RBVehicle` and `RBBridge` use them.
 - `Rules/RBCombo.h`: which blow follows which, their timings, blocks and parries. Tests: `Tests/combo_test.cpp`. The clips come from `bodies.py`, whose timings must match.
+- `Rules/RBBubble.h`: the comic hit bubbles. Tests: `Tests/bubble_test.cpp`. The letters in `RBInkLetters.h` come from the font Bangers through `Tools/bake_lettering.py`; its licence is in `Art/Lettering/OFL.txt`.
 - `Rules/RBLine.h`: the grapple swing. Tests: `Tests/line_test.cpp`.
 - `Rules/RBMind.h`: how crowds take turns and pick targets. Tests: `Tests/mind_test.cpp`.
 - `Rules/RBSquad.h`: what the police do when Captain Eagle points somewhere. Tests: `Tests/squad_test.cpp`.

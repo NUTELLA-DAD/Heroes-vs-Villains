@@ -3,6 +3,7 @@
 #include "Engine/StaticMesh.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
+#include "GameFramework/PlayerController.h"
 #include "RBCharacter.h"
 #include "Rules/RBRules.h"
 
@@ -255,6 +256,35 @@ void ARBWorldFx::Popup(const FString& Text, const FVector& At, const FLinearColo
 	Popups.Add({ Text, At, Color, 0.f });
 }
 
+void ARBWorldFx::Smack(const FVector& At, RB::EHit Kind, const ARBCharacter* By, const ARBCharacter* Victim, const char* Word)
+{
+	const APlayerController* PC = GetWorld()->GetFirstPlayerController();
+	const ARBCharacter* Player = PC ? Cast<ARBCharacter>(PC->GetPawn()) : nullptr;
+	if (!Player) return;
+	if (By != Player && Victim != Player)
+	{
+		// Other people's fights only get a bubble for the big blows, close by and in plain sight.
+		if (Kind == RB::EHit::Light) return;
+		FVector Eye;
+		FRotator Facing;
+		PC->GetPlayerViewPoint(Eye, Facing);
+		FHitResult Wall;
+		if (FVector::Dist(Eye, At) > 4000.0 || GetWorld()->LineTraceSingleByObjectType(Wall, Eye, At + (Eye - At).GetSafeNormal() * 80.0, FCollisionObjectQueryParams(ECC_WorldStatic), FCollisionQueryParams())) return;
+	}
+	for (FRBBubble& Old : Bubbles)
+	{
+		if (FVector::Dist(Old.At, At) > 170.0) continue;
+		// One bubble for one blow, and the next blow in the same place takes over from it.
+		if (Old.Age < 0.15f && Old.Kind >= Kind) return;
+		Old.Life = FMath::Min(Old.Life, Old.Age + 0.07f);
+	}
+	if (Bubbles.Num() >= MaxBubbles) Bubbles.RemoveAt(0);
+	const uint32 Seed = static_cast<uint32>(FMath::RandRange(0, 100000));
+	if (!Word) Word = LastWord = RB::HitWord(Kind, Seed, LastWord);
+	const bool bTheirs = Victim == Player || (By && By->IsFoe(Player));
+	Bubbles.Add({ At, Word, Kind, bTheirs ? RB::EInkSide::Theirs : RB::EInkSide::Ours, Seed, RB::HitLook(Kind).Life });
+}
+
 void ARBWorldFx::AddScore(int32 Points, const FString& Reason, const FVector& At)
 {
 	Score = FMath::Max(0, Score + Points);
@@ -270,6 +300,11 @@ void ARBWorldFx::Tick(float DeltaSeconds)
 	{
 		Popups[I].Age += DeltaSeconds;
 		if (Popups[I].Age > 1.6f) Popups.RemoveAt(I);
+	}
+	for (int32 I = Bubbles.Num() - 1; I >= 0; --I)
+	{
+		Bubbles[I].Age += DeltaSeconds;
+		if (Bubbles[I].Age >= Bubbles[I].Life) Bubbles.RemoveAt(I);
 	}
 	for (int32 I = Puffs.Num() - 1; I >= 0; --I)
 	{

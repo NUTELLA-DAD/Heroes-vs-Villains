@@ -352,7 +352,7 @@ void URBGrip::Strike(const FVector& Push)
 		{
 			Fx->Dust(At, 60.f);
 			Fx->AddShake(0.25f);
-			if (Struck.Num() == 1) Fx->Popup(TEXT("CLANG!"), At + FVector(0, 0, 90), FLinearColor(1.f, 0.85f, 0.2f));
+			if (Struck.Num() == 1) Fx->Smack(At, RB::EHit::Heavy, Who, Cast<ARBCharacter>(Other), "CLANG!");
 		}
 	}
 	// Even a street light bends out of shape in the end.

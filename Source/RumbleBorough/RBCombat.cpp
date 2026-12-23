@@ -21,6 +21,7 @@ void RBCombat::Blast(UWorld* World, const FVector& At, float Power, float Radius
 
 	for (TActorIterator<ARBIce> It(World); It; ++It) if (Power > 60.f && It->Overlaps(At, Radius * 0.7f)) It->Break(Push);
 
+	bool bHurt = false;
 	for (TActorIterator<ARBCharacter> It(World); It; ++It)
 	{
 		ARBCharacter* Other = *It;
@@ -30,7 +31,9 @@ void RBCombat::Blast(UWorld* World, const FVector& At, float Power, float Radius
 		if (Distance > Radius + 60.f) continue;
 		const float Falloff = 1.f - 0.6f * FMath::Min(1.f, Distance / Radius);
 		const FVector Launch = Push + (Away.GetSafeNormal() + FVector(0, 0, 0.7)) * Power * 3.0 * Falloff;
+		const float Before = Other->Health;
 		if (!Source || Source->IsFoe(Other)) Other->TakeHit(Power * 0.35f * Falloff, Launch, Source);
+		bHurt |= Other->Health < Before;
 	}
 
 	for (TActorIterator<ARBProp> It(World); It; ++It)
@@ -58,6 +61,8 @@ void RBCombat::Blast(UWorld* World, const FVector& At, float Power, float Radius
 	if (ARBWorldFx* Fx = ARBWorldFx::Get(World))
 	{
 		if (bPeople) Fx->Ring(At, Radius);
+		// Slams and thrown cars: one big bubble, however many people they caught.
+		if (bHurt && Power >= 130.f) Fx->Smack(At + FVector(0, 0, 120), RB::EHit::Finish, Source, nullptr, Power >= 260.f ? "KA-BOOM!" : nullptr);
 		// A blast close to the street breaks it. Buildings and roofs look after themselves.
 		FHitResult Street;
 		if (Power >= 130.f && World->LineTraceSingleByObjectType(Street, At + FVector(0, 0, 40), At - FVector(0, 0, 80), FCollisionObjectQueryParams(ECC_WorldStatic), FCollisionQueryParams()) && !Cast<ARBBuilding>(Street.GetActor()) && !Cast<ARBBridge>(Street.GetActor()))
