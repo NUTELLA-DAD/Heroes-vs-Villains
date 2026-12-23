@@ -3,6 +3,7 @@
 #include "CoreMinimal.h"
 #include "GameFramework/Actor.h"
 #include "RBArt.h"
+#include "Rules/RBCityPlan.h"
 #include "Rules/RBRules.h"
 #include "RBBuilding.generated.h"
 
@@ -20,7 +21,7 @@ public:
 	ARBBuilding();
 	static constexpr float CellSize = 200.f;
 
-	void Construct(int32 CellsX, int32 CellsY, int32 Stories, const FLinearColor& WallColor, float Toughness, const FString& InLabel);
+	void Construct(const RB::FLot& InLot, const FLinearColor& WallColor, float Toughness, const FString& InLabel);
 	virtual void Tick(float DeltaSeconds) override;
 
 	// Returns how many blocks broke.
@@ -29,6 +30,7 @@ public:
 	bool IsDown() const { return bDown; }
 	float Integrity() const { return Structure.Integrity(); }
 	float Height() const { return Structure.NZ * CellSize; }
+	const RB::FLot& GetLot() const { return Lot; }
 	FVector HalfSize() const { return FVector(Structure.NX, Structure.NY, Structure.NZ) * CellSize * 0.5; }
 	// The open part of the roof, clear of the top of the stairs.
 	FVector RoofPoint() const { return GetActorLocation() + FVector(150.0, 150.0, Height() + 100.0); }
@@ -48,7 +50,15 @@ private:
 		FLinearColor Color;
 	};
 
-	UInstancedStaticMeshComponent* Layer(const FLinearColor& LayerColor, bool bCollide, RBArt::EShape Shape = RBArt::EShape::Cube);
+	// Inside is only drawn from close by, and like the small trim it casts no shadow.
+	enum class ELayer : uint8 { Solid, Trim, Inside, InsideSolid };
+	UInstancedStaticMeshComponent* Layer(const FLinearColor& LayerColor, ELayer Kind, RBArt::EShape Shape = RBArt::EShape::Cube);
+	// Which way a wall or corner block faces. Zero for blocks inside.
+	FVector Outward(int32 X, int32 Y, int32 Z) const;
+	bool IsParty(int32 X, int32 Y, int32 Z) const;
+	void Sign(const char* Text, int32 Story, bool bSouth, UInstancedStaticMeshComponent* Board, UInstancedStaticMeshComponent* Letters);
+	void Billboard(const char* Text, const FVector& Out, UInstancedStaticMeshComponent* Board, UInstancedStaticMeshComponent* Letters, UInstancedStaticMeshComponent* Frame);
+	void Rooftop();
 	void AddPiece(int32 Cell, UInstancedStaticMeshComponent* Comp, const FTransform& Local);
 	FVector CellLocal(int32 Cell) const;
 	void Stairs(UInstancedStaticMeshComponent* Steps, UInstancedStaticMeshComponent* Hut, UInstancedStaticMeshComponent* Trim);
@@ -58,6 +68,7 @@ private:
 	void ShowCracked(int32 Cell);
 
 	RB::FStructure Structure;
+	RB::FLot Lot;
 	TArray<TArray<FPiece>> Pieces;
 	TArray<TWeakObjectPtr<UInstancedStaticMeshComponent>> Awnings;
 	TSet<int32> Cracked;

@@ -1,6 +1,7 @@
 #pragma once
 
-// Where traffic drives. Roads cross at a five by five grid of junctions, and one more road runs east over the bridge.
+// Where traffic drives. Five wide avenues run north and south, five narrower streets cross them, and one more road runs
+// east over the bridge.
 // Everyone keeps right, stops for the lights, and turns round when the way ahead is gone.
 
 #include <algorithm>
@@ -9,12 +10,19 @@
 
 namespace RB
 {
-constexpr double RoadPitch = 3600.0;   // from one junction to the next
-constexpr double LaneOffset = 190.0;   // from the centre line to the middle of a lane
-constexpr double JunctionOut = 640.0;  // where a road leaves its junction
-constexpr double JunctionIn = 860.0;   // the stop line, before the crosswalk
-constexpr double FarSide = 14600.0;    // where the road over the bridge turns round
+constexpr double PitchX = 5800.0;      // from one avenue to the next
+constexpr double PitchY = 3400.0;      // from one street to the next
+constexpr double HalfAvenue = 780.0;   // from the centre line to the kerb
+constexpr double HalfStreet = 560.0;
+constexpr double FarSide = 19000.0;    // where the road over the bridge turns round
 constexpr int GridHalf = 2;
+
+// 0 is east, then south, west and north, so the odd ones run along the avenues.
+// From the centre line to the middle of a lane.
+inline double LaneOffset(int Dir) { return Dir % 2 ? 300.0 : 190.0; }
+// Where a road leaves its junction, past the road it crosses, and the stop line before the next one's crosswalk.
+inline double JunctionOut(int Dir) { return (Dir % 2 ? HalfStreet : HalfAvenue) + 40.0; }
+inline double JunctionIn(int Dir) { return (Dir % 2 ? HalfStreet : HalfAvenue) + 260.0; }
 
 struct FPlace { double X = 0.0, Y = 0.0; };
 struct FPose { double X = 0.0, Y = 0.0, Yaw = 0.0; };
@@ -22,7 +30,7 @@ struct FPose { double X = 0.0, Y = 0.0, Yaw = 0.0; };
 // 0 is east, then south, west and north: a quarter turn to the right each.
 inline double DirX(int Dir) { return Dir == 0 ? 1.0 : Dir == 2 ? -1.0 : 0.0; }
 inline double DirY(int Dir) { return Dir == 1 ? 1.0 : Dir == 3 ? -1.0 : 0.0; }
-inline double JunctionX(int X) { return X > GridHalf ? FarSide : X * RoadPitch; }
+inline double JunctionX(int X) { return X > GridHalf ? FarSide : X * PitchX; }
 
 inline bool RoadOpen(int X, int Y, int Dir)
 {
@@ -49,14 +57,14 @@ struct FLeg
 	int NextY() const { return Y + int(DirY(Dir)); }
 	double Length() const
 	{
-		const double Whole = DirX(Dir) != 0.0 ? std::fabs(JunctionX(NextX()) - JunctionX(X)) : RoadPitch;
-		return Whole - JunctionOut - JunctionIn;
+		const double Whole = DirX(Dir) != 0.0 ? std::fabs(JunctionX(NextX()) - JunctionX(X)) : PitchY;
+		return Whole - JunctionOut(Dir) - JunctionIn(Dir);
 	}
 	FPlace At(double S) const
 	{
-		const double Along = JunctionOut + S;
+		const double Along = JunctionOut(Dir) + S, Lane = LaneOffset(Dir);
 		// Right of travel is a quarter turn clockwise seen from above.
-		return { JunctionX(X) + DirX(Dir) * Along - DirY(Dir) * LaneOffset, Y * RoadPitch + DirY(Dir) * Along + DirX(Dir) * LaneOffset };
+		return { JunctionX(X) + DirX(Dir) * Along - DirY(Dir) * Lane, Y * PitchY + DirY(Dir) * Along + DirX(Dir) * Lane };
 	}
 };
 
@@ -98,8 +106,8 @@ public:
 	{
 		if (bTurning) return;
 		Next = { Leg.NextX(), Leg.NextY(), (Leg.Dir + 2) % 4 };
-		const double Whole = Leg.Length() + JunctionOut + JunctionIn;
-		NextS = std::min(Next.Length() - 1.0, std::max(0.0, Whole - (S + JunctionOut) - JunctionOut + 200.0));
+		const double Whole = Leg.Length() + JunctionOut(Leg.Dir) + JunctionIn(Leg.Dir);
+		NextS = std::min(Next.Length() - 1.0, std::max(0.0, Whole - (S + JunctionOut(Leg.Dir)) - JunctionOut(Leg.Dir) + 200.0));
 		Way = { Pose(), NextStart() };
 		Handle = 1.0;
 		Stage = 0;

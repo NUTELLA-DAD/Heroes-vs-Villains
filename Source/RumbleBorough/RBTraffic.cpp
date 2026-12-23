@@ -20,7 +20,7 @@ bool ARBTraffic::AddOne(bool bOutOfSight)
 {
 	const RB::FLeg Leg{ FMath::RandRange(-RB::GridHalf, RB::GridHalf), FMath::RandRange(-RB::GridHalf, RB::GridHalf), FMath::RandRange(0, 3) };
 	if (!RB::RoadOpen(Leg.X, Leg.Y, Leg.Dir)) return false;
-	const RB::FDrive Route(Leg, FMath::FRandRange(100.0, 1500.0));
+	const RB::FDrive Route(Leg, FMath::FRandRange(100.0, Leg.Length() - 300.0));
 	const RB::FPose At = Route.Pose();
 	const FVector Where(At.X, At.Y, 200);
 	const APlayerController* Player = GetWorld()->GetFirstPlayerController();
@@ -36,7 +36,7 @@ bool ARBTraffic::AddOne(bool bOutOfSight)
 	static const FLinearColor Paints[] = { {0.7f, 0.08f, 0.06f}, {0.12f, 0.3f, 0.55f}, {0.95f, 0.55f, 0.02f}, {0.7f, 0.7f, 0.72f}, {0.1f, 0.42f, 0.2f}, {0.5f, 0.2f, 0.55f} };
 	const int32 Turn = Made++ % 8;
 	const ERBVehicle Kind = Turn == 2 ? ERBVehicle::Truck : Turn == 4 ? ERBVehicle::Bus : Turn == 6 ? ERBVehicle::Van : ERBVehicle::Car;
-	const bool bCab = Kind == ERBVehicle::Car && Turn % 3 == 0;
+	const bool bCab = Kind == ERBVehicle::Car && Turn % 2 == 1;
 	One->Assemble(Kind, bCab ? Paints[2] : Kind == ERBVehicle::Bus ? FLinearColor(0.1f, 0.4f, 0.62f) : Paints[FMath::RandRange(0, 5)], bCab);
 	One->SetOff(Route, ERBTeam::Civilian, Kind == ERBVehicle::Car ? FMath::FRandRange(700.f, 900.f) : FMath::FRandRange(560.f, 680.f));
 	return true;
@@ -47,7 +47,7 @@ TArray<ARBVehicle*> ARBTraffic::Getaway(int32 Count, TArray<ARBNpc*>& OutGunmen)
 	TArray<ARBVehicle*> Trucks;
 	for (int32 I = 0; I < Count; ++I)
 	{
-		const RB::FDrive Route({ -RB::GridHalf, I % 2, 0 }, 1500.0 - I / 2 * 900.0);
+		const RB::FDrive Route({ -RB::GridHalf, I % 2, 0 }, 2400.0 - I / 2 * 900.0);
 		const RB::FPose At = Route.Pose();
 		ARBVehicle* Truck = GetWorld()->SpawnActor<ARBVehicle>(FVector(At.X, At.Y, 200), FRotator(0, At.Yaw, 0));
 		if (!Truck) continue;

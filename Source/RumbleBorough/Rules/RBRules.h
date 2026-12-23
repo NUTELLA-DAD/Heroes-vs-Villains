@@ -84,6 +84,8 @@ public:
 	};
 
 	int NX = 0, NY = 0, NZ = 0;
+	// From this level up the building is narrower: it steps back from the far sides and leaves a terrace. The stairs' corner goes all the way up.
+	int StepZ = 0, StepX = 0, StepY = 0;
 	std::vector<FCell> Cells;
 	int StartCount = 0;
 	int StandingCount = 0;
@@ -91,19 +93,27 @@ public:
 
 	int Index(int X, int Y, int Z) const { return X + NX * (Y + NY * Z); }
 	bool Inside(int X, int Y, int Z) const { return X >= 0 && Y >= 0 && Z >= 0 && X < NX && Y < NY && Z < NZ; }
+	int SpanX(int Z) const { return Z >= StepZ ? NX - StepX : NX; }
+	int SpanY(int Z) const { return Z >= StepZ ? NY - StepY : NY; }
+	bool Within(int X, int Y, int Z) const { return Inside(X, Y, Z) && X < SpanX(Z) && Y < SpanY(Z); }
+	// Open to the sky, whether it is the roof or a terrace.
+	bool IsTop(int X, int Y, int Z) const { return Within(X, Y, Z) && !Within(X, Y, Z + 1); }
 	float Integrity() const { return StartCount ? float(StandingCount) / float(StartCount) : 0.f; }
 
 	// A hollow shell with a floor slab at the top of each story. A story is two cells tall.
-	void Build(int InX, int InY, int Stories, float Toughness)
+	void Build(int InX, int InY, int Stories, float Toughness, int StepStory = 0, int InStepX = 0, int InStepY = 0)
 	{
 		NX = InX; NY = InY; NZ = Stories * 2;
+		const bool bStep = StepStory > 0 && StepStory < Stories;
+		StepZ = bStep ? StepStory * 2 : NZ; StepX = bStep ? InStepX : 0; StepY = bStep ? InStepY : 0;
 		Cells.assign(size_t(NX * NY * NZ), FCell());
 		for (int Z = 0; Z < NZ; ++Z)
 			for (int Y = 0; Y < NY; ++Y)
 				for (int X = 0; X < NX; ++X)
 				{
-					const bool bEdgeX = X == 0 || X == NX - 1;
-					const bool bEdgeY = Y == 0 || Y == NY - 1;
+					if (!Within(X, Y, Z)) continue;
+					const bool bEdgeX = X == 0 || X == SpanX(Z) - 1;
+					const bool bEdgeY = Y == 0 || Y == SpanY(Z) - 1;
 					FCell& Cell = Cells[size_t(Index(X, Y, Z))];
 					if (bEdgeX && bEdgeY) { Cell.Kind = ECell::Column; Cell.MaxHp = 220.f; }
 					else if (bEdgeX || bEdgeY) { Cell.Kind = ECell::Wall; Cell.MaxHp = 100.f; }
@@ -121,8 +131,8 @@ public:
 	void Furnish(float Toughness)
 	{
 		for (int Z = 0; Z < NZ; ++Z)
-			for (int Y = 1; Y < NY - 1; ++Y)
-				for (int X = 1; X < NX - 1; ++X)
+			for (int Y = 1; Y < SpanY(Z) - 1; ++Y)
+				for (int X = 1; X < SpanX(Z) - 1; ++X)
 				{
 					FCell& Cell = Cells[size_t(Index(X, Y, Z))];
 					if (FRooms::IsStair(X, Y)) Cell = { ECell::Stair, 80.f * Toughness, 80.f * Toughness };

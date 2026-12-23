@@ -109,6 +109,11 @@ Each thug carries a baseball bat, a steel pipe or a handgun. Gunmen take aim for
 
 About a third of the henchmen in street fights are aliens with ray guns. They are shorter than thugs, and their bolts bounce and go through portals too. Bank crews are always thugs.
 
+## The city
+It is laid out like Manhattan: five wide avenues run north and south, five streets cross them, and the blocks between are long and narrow with the buildings side by side. There are brownstones, brick walk-ups with fire escapes, iron-front lofts, limestone towers that step back as they rise, glass offices, a bank with columns and a corner of billboards. A park with a pond and a fountain takes up two blocks. A river runs along each side, and the west one has no bridge.
+
+Every building on the four by four blocks in the middle can be entered and smashed. The city beyond them, up and down the avenues and across the rivers, is scenery: you can stand on it and swing from it, but it does not break. The plan is in `Source/RumbleBorough/Rules/RBCityPlan.h`, and heights and styles change every time you play.
+
 ## Inside the buildings
 Every building has a front and a back door, furnished rooms on each story, and stairs from the street to the roof. The shop on the ground floor matches the name of the building. The camera moves in close while you are indoors. Floors, stairs and furniture break like the rest of the building: smash a floor and everyone on it falls through.
 

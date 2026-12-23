@@ -28,5 +28,5 @@ private:
 	int32 Made = 0;
 	float LightsIn = 0.f;
 	float TopUpIn = 6.f;
-	static constexpr int32 Busy = 15;
+	static constexpr int32 Busy = 22;
 };

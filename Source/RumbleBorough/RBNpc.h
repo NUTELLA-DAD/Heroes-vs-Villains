@@ -66,6 +66,8 @@ private:
 
 	ERBOrder Order = ERBOrder::Patrol;
 	FVector Post = FVector::ZeroVector;
+	// Somewhere further along the same sidewalk, or round the corner.
+	FVector Stroll() const;
 	FVector Destination = FVector::ZeroVector;
 	TWeakObjectPtr<ARBCharacter> Quarry;
 	TWeakObjectPtr<ARBCharacter> Target;

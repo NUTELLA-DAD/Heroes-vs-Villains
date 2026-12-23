@@ -45,16 +45,16 @@ bool ARBShowcase::PickBuilding()
 	for (TActorIterator<ARBBuilding> It(GetWorld()); It; ++It)
 	{
 		const int32 Stories = FMath::RoundToInt32(It->Height() / RB::StoryHeight);
-		if (It->IsDown() || It->Integrity() < 0.9f || Stories < 4 || Stories > 6) continue;
+		if (It->IsDown() || It->Integrity() < 0.9f || Stories < 5 || Stories > 7 || It->GetLot().Corner() == 0) continue;
 		Fit.Add(*It);
-		if (It->GetActorLocation().X > 0.0 && It->GetActorLocation().Y > -ARBCity::Pitch) Best.Add(*It);
+		if (It->GetActorLocation().X > 0.0 && It->GetLot().Corner() < 0 && It->GetActorLocation().Y > -RB::PitchY) Best.Add(*It);
 	}
 	if (Fit.Num() == 0) return false;
 	const TArray<ARBBuilding*>& From = Best.Num() > 0 ? Best : Fit;
 	Target = From[FMath::RandRange(0, From.Num() - 1)];
 	const FVector At = Target->GetActorLocation();
-	Side.X = At.X > 0.0 ? -1.0 : 1.0;
-	Side.Y = At.Y > -ARBCity::Pitch ? -1.0 : 1.0;
+	Side.X = Target->GetLot().Corner();
+	Side.Y = At.Y > -RB::PitchY ? -1.0 : 1.0;
 
 	Clock = Slams == 0 && DownAt < 0.f ? -WarmUp : 0.f;
 	NextSlam = FirstSlam;
@@ -109,7 +109,7 @@ void ARBShowcase::AimCamera()
 	const double Angle = FMath::DegreesToRadians(38.0 + T * 1.1);
 	const double Back = 3000.0 + FMath::Max(0.0, Tall - 1600.0) * 0.6;
 	const FVector Orbit = Centre + FVector(Side.X * FMath::Cos(Angle) * Back, Side.Y * FMath::Sin(Angle) * Back, Tall * 0.75);
-	const FVector Start = Centre + FVector(Side.X * 9500.0, Side.Y * ARBCity::Pitch * 0.5, Tall * 0.6);
+	const FVector Start = Centre + FVector(Side.X * 9500.0, Side.Y * RB::PitchY * 0.5, Tall * 0.6);
 	const double Ease = FMath::InterpEaseInOut(0.0, 1.0, FMath::Clamp(T / GlideEnd, 0.f, 1.f), 1.6f);
 	const FVector At = FMath::Lerp(Start, Orbit, Ease);
 

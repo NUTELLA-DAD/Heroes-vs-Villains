@@ -30,11 +30,11 @@ int main()
 			Steepest = std::max(Steepest, Turned);
 			bSmooth &= Moved < 26.0 && Turned < 6.0;
 			// On a road: near a north-south or an east-west line, or out over the bridge.
-			const double OffX = std::fabs(Now.X - std::round(Now.X / RoadPitch) * RoadPitch), OffY = std::fabs(Now.Y - std::round(Now.Y / RoadPitch) * RoadPitch);
-			const bool bGrid = std::fabs(Now.X) < 7500 && std::fabs(Now.Y) < 7500 && (OffX < 400 || OffY < 400);
-			const bool bBridge = Now.X > 7000 && Now.X < 15200 && std::fabs(Now.Y) < (Now.X > 13000 ? 700 : 400);
+			const double OffX = std::fabs(Now.X - std::round(Now.X / PitchX) * PitchX), OffY = std::fabs(Now.Y - std::round(Now.Y / PitchY) * PitchY);
+			const bool bGrid = std::fabs(Now.X) < PitchX * 2 + 500 && std::fabs(Now.Y) < PitchY * 2 + 500 && (OffX < 400 || OffY < 400);
+			const bool bBridge = Now.X > PitchX * 2 && Now.X < FarSide + 600 && std::fabs(Now.Y) < (Now.X > FarSide - 1600 ? 700 : 400);
 			bOnRoad &= bGrid || bBridge;
-			bCrossed |= Now.X > 14000;
+			bCrossed |= Now.X > FarSide - 600;
 			Was = Now;
 		}
 	}

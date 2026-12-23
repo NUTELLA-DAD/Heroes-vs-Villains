@@ -2,6 +2,7 @@
 
 #include "CoreMinimal.h"
 #include "GameFramework/Actor.h"
+#include "Rules/RBCityPlan.h"
 #include "Rules/RBSpan.h"
 #include "RBBridge.generated.h"
 
@@ -23,8 +24,8 @@ public:
 	virtual void Tick(float DeltaSeconds) override;
 	void ApplyImpact(const FVector& At, float Power, float Radius, const FVector& Push);
 
-	static constexpr double WestBank = 8600.0;
-	static constexpr double EastBank = 12600.0;
+	static constexpr double WestBank = RB::Shore;
+	static constexpr double EastBank = RB::Shore + 4000.0;
 	static constexpr double Bed = -640.0;
 	static constexpr double WaterLine = -330.0;
 

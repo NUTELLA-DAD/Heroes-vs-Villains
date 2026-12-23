@@ -12,8 +12,8 @@
 
 namespace
 {
-	const FVector FuelDepot(6400, 0, 0);
-	const FVector BusStart(-7000, 0, 180);
+	const FVector FuelDepot(RB::HalfX - 1000.0, 0, 0);
+	const FVector BusStart(-RB::HalfX + 1000.0, 0, 180);
 }
 
 ARBDirector::ARBDirector() { PrimaryActorTick.bCanEverTick = true; }
@@ -21,7 +21,7 @@ ARBDirector::ARBDirector() { PrimaryActorTick.bCanEverTick = true; }
 void ARBDirector::Begin(ARBCity* InCity)
 {
 	City = InCity;
-	for (int32 I = 0; I < 26; ++I) ARBNpc::Spawn(GetWorld(), ERBTeam::Civilian, ARBCity::SidewalkSpot(I % 4, (I / 4) % 4));
+	for (int32 I = 0; I < 34; ++I) ARBNpc::Spawn(GetWorld(), ERBTeam::Civilian, ARBCity::SidewalkSpot(I % 4, (I / 4) % 4));
 	for (int32 I = 0; I < 8; ++I) ARBNpc::Spawn(GetWorld(), ERBTeam::Police, ARBCity::SidewalkSpot(1 + I % 2, 1 + (I / 2) % 2));
 	Traffic = GetWorld()->SpawnActor<ARBTraffic>();
 	Clock = 6.f;
@@ -37,7 +37,7 @@ void ARBDirector::Populate()
 		Civilians += It->Team == ERBTeam::Civilian;
 		Police += It->Team == ERBTeam::Police;
 	}
-	if (Civilians < 22) ARBNpc::Spawn(GetWorld(), ERBTeam::Civilian, ARBCity::SidewalkSpot(FMath::RandRange(0, 3), FMath::RandRange(0, 3)));
+	if (Civilians < 30) ARBNpc::Spawn(GetWorld(), ERBTeam::Civilian, ARBCity::SidewalkSpot(FMath::RandRange(0, 3), FMath::RandRange(0, 3)));
 	if (Police < 7) ARBNpc::Spawn(GetWorld(), ERBTeam::Police, ARBCity::SidewalkSpot(FMath::RandRange(0, 3), FMath::RandRange(0, 3)));
 }
 
@@ -64,11 +64,11 @@ FVector ARBDirector::StreetNearPlayer() const
 	const FVector Player = PC && PC->GetPawn() ? PC->GetPawn()->GetActorLocation() : FVector::ZeroVector;
 	FVector Best(0, 0, 100);
 	double BestAway = 1e9;
-	for (int32 X = -2; X <= 2; ++X) for (int32 Y = -2; Y <= 2; ++Y)
+	for (int32 X = -4; X <= 4; ++X) for (int32 Y = -4; Y <= 4; ++Y)
 	{
 		// Crossings, and the middle of the street between them.
 		if (X % 2 != 0 && Y % 2 != 0) continue;
-		const FVector Spot(X * ARBCity::Pitch * 0.5, Y * ARBCity::Pitch * 0.5, 100);
+		const FVector Spot(X * RB::PitchX * 0.5, Y * RB::PitchY * 0.5, 100);
 		const double Away = FVector::Dist2D(Spot, Player);
 		if (Away > 1100.0 && Away < BestAway) { BestAway = Away; Best = Spot; }
 	}
@@ -142,8 +142,8 @@ void ARBDirector::Start(ERBEvent Next)
 
 	case ERBEvent::Landlord:
 		Headline = TEXT("THE LANDLORD IS EVICTING THE BOROUGH");
-		Boss = GetWorld()->SpawnActor<ARBBoss>(FVector(-ARBCity::Pitch, ARBCity::Pitch, 700), FRotator::ZeroRotator);
-		Gang(FVector(-ARBCity::Pitch, ARBCity::Pitch - 900, 0), 4 + Round, false);
+		Boss = GetWorld()->SpawnActor<ARBBoss>(FVector(-RB::PitchX, RB::PitchY, 700), FRotator::ZeroRotator);
+		Gang(FVector(-RB::PitchX, RB::PitchY - 1100, 0), 4 + Round, false);
 		break;
 
 	default: break;

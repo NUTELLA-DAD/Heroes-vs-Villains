@@ -16,8 +16,8 @@ void ARBProp::Assemble(ERBProp InKind, const FLinearColor& Color)
 	using namespace RBArt;
 	const FLinearColor Iron(0.05f, 0.2f, 0.17f), Bark(0.3f, 0.17f, 0.09f), Leaf(0.2f, 0.52f, 0.1f), Leaf2(0.38f, 0.68f, 0.14f);
 	// Parts are placed relative to the hull's middle; Floor is where the prop meets the ground.
-	const double Tall = Kind == ERBProp::Lamp ? 560 : Kind == ERBProp::Signal ? 620 : Kind == ERBProp::Tree ? 300 : Kind == ERBProp::Sign ? 270 : 90;
-	const double Wide = Kind == ERBProp::Planter ? 110 : Kind == ERBProp::Bin ? 70 : 40;
+	const double Tall = Kind == ERBProp::Lamp ? 560 : Kind == ERBProp::Signal ? 620 : Kind == ERBProp::Tree ? 300 : Kind == ERBProp::Sign ? 330 : Kind == ERBProp::Mailbox ? 130 : 90;
+	const double Wide = Kind == ERBProp::Planter ? 110 : Kind == ERBProp::Bin || Kind == ERBProp::Mailbox ? 70 : 40;
 	const double Floor = -Tall * 0.5;
 	Hull->SetBoxExtent(FVector(Wide * 0.5, Wide * 0.5, Tall * 0.5));
 	AddActorWorldOffset(FVector(0, 0, Tall * 0.5));
@@ -51,15 +51,30 @@ void ARBProp::Assemble(ERBProp InKind, const FLinearColor& Color)
 		}
 		break;
 	case ERBProp::Sign:
-		Part(this, Hull, EShape::Cylinder, FVector(0, 0, Floor + 130), FVector(9, 9, 260), FLinearColor(0.5f, 0.52f, 0.55f));
-		// Two squares a quarter turn apart read as a stop sign.
-		Part(this, Hull, EShape::Cube, FVector(7, 0, Floor + 232), FVector(4, 68, 68), FLinearColor(0.75f, 0.04f, 0.04f));
-		Part(this, Hull, EShape::Cube, FVector(7, 0, Floor + 232), FVector(4, 68, 68), FLinearColor(0.75f, 0.04f, 0.04f), FRotator(0, 0, 45));
-		Part(this, Hull, EShape::Cube, FVector(10, 0, Floor + 232), FVector(3, 56, 14), FLinearColor(0.95f, 0.95f, 0.92f));
+		// Street names: one green blade for each road at the corner.
+		Part(this, Hull, EShape::Cylinder, FVector(0, 0, Floor + 160), FVector(10, 10, 320), FLinearColor(0.5f, 0.52f, 0.55f));
+		for (const double Turn : { 0.0, 90.0 })
+		{
+			const double Up = Floor + (Turn > 0.0 ? 270 : 306);
+			Part(this, Hull, EShape::Cube, FVector(0, 0, Up), FVector(5, 156, 32), FLinearColor(0.01f, 0.3f, 0.13f), FRotator(0, Turn, 0));
+			Part(this, Hull, EShape::Cube, FVector(0, 0, Up), FVector(8, 118, 10), FLinearColor(0.95f, 0.95f, 0.92f), FRotator(0, Turn, 0));
+		}
 		break;
 	case ERBProp::Planter:
 		Part(this, Hull, EShape::Cube, FVector(0, 0, Floor + 30), FVector(110, 110, 60), FLinearColor(0.6f, 0.55f, 0.46f));
 		Part(this, Hull, EShape::Sphere, FVector(0, 0, Floor + 80), FVector(120, 120, 84), Leaf2);
+		break;
+	case ERBProp::Hydrant:
+		Part(this, Hull, EShape::Cylinder, FVector(0, 0, Floor + 5), FVector(44, 44, 10), FLinearColor(0.05f, 0.05f, 0.06f));
+		Part(this, Hull, EShape::Cylinder, FVector(0, 0, Floor + 36), FVector(28, 28, 64), Color);
+		Part(this, Hull, EShape::Sphere, FVector(0, 0, Floor + 70), FVector(34, 34, 30), Color);
+		Part(this, Hull, EShape::Cylinder, FVector(0, 0, Floor + 48), FVector(15, 15, 54), FLinearColor(0.7f, 0.7f, 0.72f), FRotator(0, 0, 90));
+		break;
+	case ERBProp::Mailbox:
+		for (const double X : { -22.0, 22.0 }) for (const double Y : { -22.0, 22.0 }) Part(this, Hull, EShape::Cube, FVector(X, Y, Floor + 10), FVector(8, 8, 20), Color * 0.5f);
+		Part(this, Hull, EShape::Cube, FVector(0, 0, Floor + 58), FVector(60, 56, 80), Color);
+		Part(this, Hull, EShape::Cylinder, FVector(0, 0, Floor + 98), FVector(60, 60, 56), Color, FRotator(0, 0, 90));
+		Part(this, Hull, EShape::Cube, FVector(28, 0, Floor + 104), FVector(12, 42, 8), FLinearColor(0.9f, 0.9f, 0.88f));
 		break;
 	default:
 		Part(this, Hull, EShape::Cylinder, FVector(0, 0, Floor + 42), FVector(62, 62, 84), Iron);
@@ -72,9 +87,9 @@ void ARBProp::ShowSignal(double Time)
 {
 	if (Lamps.Num() == 0 || bLoose) return;
 	// It hangs over the road it faces, and speaks to the traffic along that road: a quarter turn from its arm.
-	const FVector Over = GetActorTransform().TransformPosition(FVector(480, 600, 0));
+	const FVector Over = GetActorLocation();
 	const int32 Dir = (FMath::RoundToInt32(GetActorRotation().Yaw / 90.0) + 5) % 4;
-	const bool bGreen = RB::IsGreen(FMath::RoundToInt32(Over.X / RB::RoadPitch), FMath::RoundToInt32(Over.Y / RB::RoadPitch), Dir, Time);
+	const bool bGreen = RB::IsGreen(FMath::RoundToInt32(Over.X / RB::PitchX), FMath::RoundToInt32(Over.Y / RB::PitchY), Dir, Time);
 	const int32 Now = bGreen ? 2 : 0;
 	if (Now == Lit) return;
 	Lit = Now;

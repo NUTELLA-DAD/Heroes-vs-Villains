@@ -12,6 +12,7 @@
 #include "RBVehicle.h"
 #include "RBWeapon.h"
 #include "RBWorldFx.h"
+#include "Rules/RBCityPlan.h"
 
 ARBNpc* ARBNpc::Spawn(UWorld* World, ERBTeam InTeam, const FVector& At, bool bAlien, bool bInGunSeat)
 {
@@ -128,7 +129,14 @@ void ARBNpc::Steer(const FVector& Goal, float Speed, float DeltaSeconds, bool bS
 	if (!bSideways) GetCharacterMovement()->bOrientRotationToMovement = true;
 	// Everyone knows a good shortcut when they see one, villains included.
 	const ARBPortal* Way = bLeaving ? nullptr : ARBPortal::Shortcut(this, Goal);
-	const FVector To = Way ? Way->Doorstep() : Goal;
+	FVector To = Way ? Way->Doorstep() : Goal;
+	// On the ground, go round the end of a block instead of into its wall.
+	const FVector Now = GetActorLocation();
+	if (!Way && Now.Z < 350.0)
+	{
+		const RB::FPlace Next = RB::WayRound({ Now.X, Now.Y }, { Goal.X, Goal.Y });
+		To = FVector(Next.X, Next.Y, Goal.Z);
+	}
 	GetCharacterMovement()->MaxWalkSpeed = Speed;
 	FVector Dir = (To - GetActorLocation()).GetSafeNormal2D();
 	if (Dir.IsNearlyZero()) return;
@@ -150,11 +158,27 @@ void ARBNpc::Steer(const FVector& Goal, float Speed, float DeltaSeconds, bool bS
 	AddMovementInput(Dir, 1.f);
 }
 
+FVector ARBNpc::Stroll() const
+{
+	const FVector Here = GetActorLocation();
+	const double MidX = RB::BlockMidX(FMath::Clamp(FMath::RoundToInt32(Here.X / RB::PitchX + (RB::BlocksX - 1) * 0.5), 0, RB::BlocksX - 1));
+	const double MidY = RB::BlockMidY(FMath::Clamp(FMath::RoundToInt32(Here.Y / RB::PitchY + (RB::BlocksY - 1) * 0.5), 0, RB::BlocksY - 1));
+	const double EdgeX = RB::BlockX * 0.5 - 170.0, EdgeY = RB::BlockY * 0.5 - 190.0;
+	const double X = Here.X - MidX, Y = Here.Y - MidY, SideX = X < 0.0 ? -1.0 : 1.0, SideY = Y < 0.0 ? -1.0 : 1.0;
+	const bool bOnStreet = FMath::Abs(Y) > EdgeY - 120.0, bOnAvenue = FMath::Abs(X) > EdgeX - 100.0;
+	// At a corner either way will do; anywhere else, carry on along this side.
+	const bool bAlongX = bOnStreet && bOnAvenue ? FMath::RandBool() : bOnStreet || !bOnAvenue;
+	// Every so often, all the way to a corner.
+	const double Far = FMath::RandRange(0, 2) == 0 ? (FMath::RandBool() ? 1.0 : -1.0) : FMath::FRandRange(-1.0, 1.0);
+	return bAlongX ? FVector(MidX + Far * EdgeX, MidY + SideY * EdgeY, Here.Z) : FVector(MidX + SideX * EdgeX, MidY + Far * EdgeY, Here.Z);
+}
+
 void ARBNpc::Wander(float Speed, float DeltaSeconds)
 {
 	if (FVector::Dist2D(Destination, GetActorLocation()) < 150.0 || ThinkIn <= -12.f)
 	{
-		Destination = Post + FVector(FMath::FRandRange(-1100.f, 1100.f), FMath::FRandRange(-1100.f, 1100.f), 0);
+		const bool bStrolls = Team != ERBTeam::Thug && GetActorLocation().Z < 350.0;
+		Destination = bStrolls ? Stroll() : Post + FVector(FMath::FRandRange(-1100.f, 1100.f), FMath::FRandRange(-1100.f, 1100.f), 0);
 		ThinkIn = 0.f;
 	}
 	Steer(Destination, Speed, DeltaSeconds);

@@ -46,7 +46,13 @@ void ARBBridge::Raise()
 	const double Middle = (WestBank + EastBank) * 0.5, Wide = EastBank - WestBank;
 	Part(this, Root, EShape::Cube, FVector(Middle, 0, Bed - 50), FVector(Wide, 60000, 100), FLinearColor(0.2f, 0.17f, 0.13f), FRotator::ZeroRotator, true);
 	Part(this, Root, EShape::Cube, FVector(Middle, 0, WaterLine - 5), FVector(Wide, 60000, 10), Water);
-	for (int32 I = 0; I < 70; ++I) Part(this, Root, EShape::Cube, FVector(FMath::FRandRange(WestBank + 200, EastBank - 200), FMath::FRandRange(-9000.0, 9000.0), WaterLine + 2), FVector(FMath::FRandRange(20.0, 40.0), FMath::FRandRange(160.0, 520.0), 4), Foam * 0.8f);
+	for (int32 I = 0; I < 110; ++I) Part(this, Root, EShape::Cube, FVector(FMath::FRandRange(WestBank + 200, EastBank - 200), FMath::FRandRange(-14000.0, 14000.0), WaterLine + 2), FVector(FMath::FRandRange(20.0, 40.0), FMath::FRandRange(160.0, 520.0), 4), Foam * 0.8f);
+	// The wider river on the west side.
+	Part(this, Root, EShape::Cube, FVector(-WestBank - 6000, 0, Bed - 50), FVector(12000, 60000, 100), FLinearColor(0.2f, 0.17f, 0.13f), FRotator::ZeroRotator, true);
+	Part(this, Root, EShape::Cube, FVector(-WestBank - 6000, 0, WaterLine - 5), FVector(12000, 60000, 10), Water);
+	for (int32 I = 0; I < 130; ++I) Part(this, Root, EShape::Cube, FVector(-WestBank - FMath::FRandRange(300.0, 9000.0), FMath::FRandRange(-14000.0, 14000.0), WaterLine + 2), FVector(FMath::FRandRange(20.0, 40.0), FMath::FRandRange(160.0, 620.0), 4), Foam * 0.8f);
+	Part(this, Root, EShape::Cube, FVector(-WestBank + 30, 0, 45), FVector(60, 60000, 90), Pale, FRotator::ZeroRotator, true);
+	Part(this, Root, EShape::Cube, FVector(-WestBank - 6, 0, -130), FVector(30, 60000, 26), Pale);
 	// A stone wall and a railing along both banks, open where the road goes through.
 	for (const double Bank : { WestBank, EastBank })
 	{
@@ -209,7 +215,7 @@ void ARBBridge::ApplyImpact(const FVector& At, float Power, float Radius, const 
 
 void ARBBridge::WashAshore(float DeltaSeconds)
 {
-	auto InRiver = [](const FVector& At) { return At.X > WestBank && At.X < EastBank && At.Z < WaterLine; };
+	auto InRiver = [](const FVector& At) { return ((At.X > WestBank && At.X < EastBank) || At.X < -WestBank) && At.Z < WaterLine; };
 	for (TActorIterator<ARBCharacter> It(GetWorld()); It; ++It)
 	{
 		ARBCharacter* Who = *It;
@@ -225,6 +231,12 @@ void ARBBridge::WashAshore(float DeltaSeconds)
 		if (Wet < 1.2f) continue;
 		// Out on the nearer bank, beside the road rather than on it.
 		Swimmers.Remove(Who);
+		if (At.X < 0.0)
+		{
+			Who->SetActorLocation(FVector(-WestBank + 190.0, At.Y, 180), false, nullptr, ETeleportType::TeleportPhysics);
+			Splash(FVector(-WestBank - 60.0, At.Y, 0), 110.f);
+			continue;
+		}
 		const bool bWest = At.X < (WestBank + EastBank) * 0.5;
 		const double Beside = FMath::Abs(At.Y) < 850.0 ? (At.Y < 0.0 ? -850.0 : 850.0) : At.Y;
 		Who->SetActorLocation(FVector(bWest ? WestBank - 170.0 : EastBank + 170.0, Beside, 180), false, nullptr, ETeleportType::TeleportPhysics);

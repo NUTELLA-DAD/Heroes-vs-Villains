@@ -5,7 +5,7 @@
 #include "RBProp.generated.h"
 
 UENUM()
-enum class ERBProp : uint8 { Tree, Lamp, Signal, Sign, Planter, Bin };
+enum class ERBProp : uint8 { Tree, Lamp, Signal, Sign, Planter, Bin, Hydrant, Mailbox };
 
 // Street furniture. Stands still until something hits it hard enough, then becomes a loose physics object.
 UCLASS()
@@ -20,8 +20,8 @@ public:
 	// Lights the lamp that matches what traffic is told at this junction. Only signals do anything.
 	void ShowSignal(double Time);
 
-	virtual RB::ELoad LoadKind() const override { return Kind == ERBProp::Planter || Kind == ERBProp::Bin ? RB::ELoad::Light : RB::ELoad::Pole; }
-	virtual int32 LoadWeight() const override { return Kind == ERBProp::Bin ? 1 : Kind == ERBProp::Planter || Kind == ERBProp::Sign ? 2 : 3; }
+	virtual RB::ELoad LoadKind() const override { return Kind == ERBProp::Planter || Kind >= ERBProp::Bin ? RB::ELoad::Light : RB::ELoad::Pole; }
+	virtual int32 LoadWeight() const override { return Kind == ERBProp::Bin || Kind == ERBProp::Hydrant ? 1 : Kind == ERBProp::Planter || Kind == ERBProp::Mailbox || Kind == ERBProp::Sign ? 2 : 3; }
 	virtual bool IsMetal() const override { return Kind != ERBProp::Tree && Kind != ERBProp::Planter; }
 	virtual void LetGoBy(ARBCharacter* By, const FVector& Velocity) override;
 

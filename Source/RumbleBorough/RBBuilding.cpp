@@ -7,6 +7,7 @@
 #include "RBArt.h"
 #include "RBCombat.h"
 #include "RBWorldFx.h"
+#include "Rules/RBLetters.h"
 
 ARBBuilding::ARBBuilding()
 {
@@ -14,16 +15,32 @@ ARBBuilding::ARBBuilding()
 	SetRootComponent(CreateDefaultSubobject<USceneComponent>(TEXT("Root")));
 }
 
-UInstancedStaticMeshComponent* ARBBuilding::Layer(const FLinearColor& LayerColor, bool bCollide, RBArt::EShape Shape)
+UInstancedStaticMeshComponent* ARBBuilding::Layer(const FLinearColor& LayerColor, ELayer Kind, RBArt::EShape Shape)
 {
+	const bool bInside = Kind == ELayer::Inside || Kind == ELayer::InsideSolid, bCollide = Kind == ELayer::Solid || Kind == ELayer::InsideSolid;
 	UInstancedStaticMeshComponent* Made = NewObject<UInstancedStaticMeshComponent>(this);
 	Made->SetupAttachment(GetRootComponent());
 	Made->SetStaticMesh(RBArt::Mesh(Shape));
 	Made->SetMaterial(0, RBArt::Paint(LayerColor));
 	Made->SetCollisionProfileName(bCollide ? TEXT("BlockAll") : TEXT("NoCollision"));
+	if (Kind != ELayer::Solid) Made->SetCastShadow(false);
+	if (bInside) Made->SetCullDistances(5500, 6500);
 	Made->RegisterComponent();
 	Paints.Add(Made, LayerColor);
 	return Made;
+}
+
+FVector ARBBuilding::Outward(int32 X, int32 Y, int32 Z) const
+{
+	const int32 LastX = Structure.SpanX(Z) - 1, LastY = Structure.SpanY(Z) - 1;
+	return FVector(X == 0 ? -1 : X == LastX ? 1 : 0, Y == 0 ? -1 : Y == LastY ? 1 : 0, 0);
+}
+
+// Up against the building next door, so there is no point in windows.
+bool ARBBuilding::IsParty(int32 X, int32 Y, int32 Z) const
+{
+	const double Side = Outward(X, Y, Z).X;
+	return (Side < 0 && Z < Lot.Low * 2) || (Side > 0 && Z < Lot.High * 2 && Structure.SpanX(Z) == Structure.NX);
 }
 
 void ARBBuilding::AddPiece(int32 Cell, UInstancedStaticMeshComponent* Comp, const FTransform& Local)
@@ -37,81 +54,101 @@ FVector ARBBuilding::CellLocal(int32 Cell) const
 	return FVector((X + 0.5 - Structure.NX * 0.5) * CellSize, (Y + 0.5 - Structure.NY * 0.5) * CellSize, (Z + 0.5) * CellSize);
 }
 
-void ARBBuilding::Construct(int32 CellsX, int32 CellsY, int32 Stories, const FLinearColor& WallColor, float Toughness, const FString& InLabel)
+void ARBBuilding::Construct(const RB::FLot& InLot, const FLinearColor& WallColor, float Toughness, const FString& InLabel)
 {
+	Lot = InLot;
 	Label = InLabel;
 	Color = WallColor;
-	Structure.Build(CellsX, CellsY, Stories, Toughness);
+	Structure.Build(Lot.NX, Lot.NY, Lot.Stories, Toughness, Lot.StepStory, Lot.StepX, Lot.StepY);
 	Structure.Furnish(Toughness);
-	const RB::FRooms Rooms{ CellsX, CellsY };
+	const RB::FRooms Rooms{ Lot.NX, Lot.NY };
 	Pieces.SetNum(static_cast<int32>(Structure.Cells.size()));
 
 	using RBArt::EShape;
-	const FLinearColor Stone(0.86f, 0.74f, 0.55f), Iron(0.04f, 0.04f, 0.055f), Timber(0.36f, 0.18f, 0.08f);
-	static const FLinearColor AwningColors[] = { {0.75f, 0.05f, 0.05f}, {0.05f, 0.22f, 0.7f}, {0.9f, 0.55f, 0.04f}, {0.03f, 0.4f, 0.36f} };
-	UInstancedStaticMeshComponent* Walls = Layer(WallColor, true);
-	UInstancedStaticMeshComponent* Shopfront = Layer(WallColor * 0.5f, true);
-	UInstancedStaticMeshComponent* Corners = Layer(FMath::Lerp(WallColor, Stone, 0.2f), true);
-	UInstancedStaticMeshComponent* Trim = Layer(Stone, false);
-	UInstancedStaticMeshComponent* Floors = Layer(FLinearColor(0.36f, 0.32f, 0.3f), true);
-	UInstancedStaticMeshComponent* Glass = Layer(FLinearColor(0.1f, 0.24f, 0.42f), false);
-	UInstancedStaticMeshComponent* ShopGlass = Layer(FLinearColor(0.75f, 0.5f, 0.22f), false);
-	UInstancedStaticMeshComponent* Ironwork = Layer(Iron, false);
-	UInstancedStaticMeshComponent* Stripe = Layer(AwningColors[(CellsX + CellsY * 2 + Stories) % 4], false);
-	UInstancedStaticMeshComponent* Cream = Layer(FLinearColor(0.95f, 0.9f, 0.8f), false);
+	using RB::ELook;
+	const ELook Look = Lot.Look;
+	const bool bTower = Look == ELook::Deco || Look == ELook::Glass;
+	const FLinearColor Iron(0.035f, 0.04f, 0.05f);
+	// Brownstone is all one stone, brick and lofts are picked out in cream, and towers in their own color.
+	const FLinearColor Stone = Look == ELook::Brownstone ? WallColor * 0.62f : bTower ? FMath::Lerp(WallColor, FLinearColor(0.95f, 0.9f, 0.8f), 0.45f) : FLinearColor(0.8f, 0.72f, 0.58f);
+	static const FLinearColor AwningColors[] = { {0.62f, 0.04f, 0.04f}, {0.03f, 0.16f, 0.42f}, {0.85f, 0.45f, 0.03f}, {0.02f, 0.28f, 0.16f} };
+	const FLinearColor Awning = AwningColors[(Lot.NX + Lot.BX * 3 + Lot.BY * 5 + Lot.Place) % 4];
+	UInstancedStaticMeshComponent* Walls = Layer(WallColor, ELayer::Solid);
+	UInstancedStaticMeshComponent* Shopfront = Layer(Look == ELook::Brownstone ? WallColor * 0.8f : Look == ELook::Bank ? WallColor : WallColor * 0.35f, ELayer::Solid);
+	UInstancedStaticMeshComponent* Corners = Layer(FMath::Lerp(WallColor, Stone, 0.15f), ELayer::Solid);
+	UInstancedStaticMeshComponent* Trim = Layer(Stone, ELayer::Trim);
+	UInstancedStaticMeshComponent* Ledge = Layer(Look == ELook::Brick ? FMath::Lerp(Stone, WallColor, 0.25f) : Stone, ELayer::Solid);
+	UInstancedStaticMeshComponent* Floors = Layer(FLinearColor(0.3f, 0.28f, 0.27f), ELayer::Solid);
+	UInstancedStaticMeshComponent* Glass = Layer(Look == ELook::Glass ? FLinearColor(0.07f, 0.26f, 0.38f) : FLinearColor(0.06f, 0.13f, 0.22f), ELayer::Trim);
+	UInstancedStaticMeshComponent* LitGlass = Layer(FLinearColor(0.85f, 0.6f, 0.26f), ELayer::Trim);
+	UInstancedStaticMeshComponent* Ironwork = Layer(Iron, ELayer::Trim);
+	UInstancedStaticMeshComponent* Stripe = Layer(Awning, ELayer::Trim);
+	UInstancedStaticMeshComponent* Cream = Layer(FLinearColor(0.95f, 0.9f, 0.8f), ELayer::Trim);
 	Awnings = { Stripe, Cream };
-	UInstancedStaticMeshComponent* Tank = Layer(Timber, false, EShape::Cylinder);
-	UInstancedStaticMeshComponent* TankRoof = Layer(Timber * 0.6f, false, EShape::Cone);
 
 	// Insides: plaster over the brick, a bright pane behind each window and boards on the ground floor.
-	UInstancedStaticMeshComponent* Plaster = Layer(FLinearColor(0.80f, 0.70f, 0.52f), false);
-	UInstancedStaticMeshComponent* Daylight = Layer(FLinearColor(0.62f, 0.82f, 0.95f), false);
-	UInstancedStaticMeshComponent* Boards = Layer(FLinearColor(0.42f, 0.24f, 0.12f), false);
-	UInstancedStaticMeshComponent* Steps = Layer(FLinearColor(0.55f, 0.36f, 0.2f), true);
+	UInstancedStaticMeshComponent* Plaster = Layer(FLinearColor(0.80f, 0.70f, 0.52f), ELayer::Inside);
+	UInstancedStaticMeshComponent* Daylight = Layer(FLinearColor(0.62f, 0.82f, 0.95f), ELayer::Inside);
+	UInstancedStaticMeshComponent* Boards = Layer(FLinearColor(0.42f, 0.24f, 0.12f), ELayer::Inside);
+	UInstancedStaticMeshComponent* Steps = Layer(FLinearColor(0.55f, 0.36f, 0.2f), ELayer::InsideSolid);
 	Stairs(Steps, Walls, Trim);
 	Furnish();
 
-	const bool bWaterTower = Stories >= 3;
 	for (int32 I = 0; I < Pieces.Num(); ++I)
 	{
 		const RB::ECell Kind = Structure.Cells[I].Kind;
 		if (Kind == RB::ECell::Empty || Kind == RB::ECell::Stair || Kind == RB::ECell::Room) continue;
 		const FVector At = CellLocal(I);
 		const int32 X = I % Structure.NX, Y = (I / Structure.NX) % Structure.NY, Z = I / (Structure.NX * Structure.NY);
-		const bool bTop = Z == Structure.NZ - 1;
+		const bool bTop = Structure.IsTop(X, Y, Z);
 		// Decoration belongs to the block behind it, so it goes when the block goes.
 		auto Add = [&](UInstancedStaticMeshComponent* Comp, const FVector& Offset, const FVector& Size, const FRotator& Turn = FRotator::ZeroRotator)
 		{
 			AddPiece(I, Comp, FTransform(Turn, At + Offset, Size / 100.0));
 		};
 
-		if (Kind == RB::ECell::Column)
-		{
-			Add(Corners, FVector::ZeroVector, FVector(204, 204, 200));
-			// Alternating long and short corner stones.
-			const FVector Outer(X == 0 ? -1 : 1, Y == 0 ? -1 : 1, 0);
-			for (int32 Row = 0; Row < 4; ++Row)
-			{
-				const double Long = Row % 2 ? 96 : 60;
-				Add(Trim, FVector(Outer.X * (108 - Long * 0.5), Outer.Y * (108 - Long * 0.5), -75 + Row * 50), FVector(Long, Long, 44));
-			}
-			if (bTop) Add(Trim, FVector(0, 0, 92), FVector(250, 250, 34));
-			continue;
-		}
 		if (Kind == RB::ECell::Slab)
 		{
 			Add(Floors, FVector(0, 0, 80), FVector(200, 200, 40));
-			if (bTop && bWaterTower && X == Structure.NX - 2 && Y == 1)
+			continue;
+		}
+		const FVector Out = Outward(X, Y, Z);
+		const bool bParty = IsParty(X, Y, Z);
+		if (Kind == RB::ECell::Column)
+		{
+			Add(Corners, FVector::ZeroVector, FVector(204, 204, 200));
+			if (Z == 0) Add(Trim, FVector(0, Out.Y * 6, -84), FVector(bParty ? 204 : 218, 210, 32));
+			if (Look == ELook::Brick || Look == ELook::Bank)
 			{
-				for (const double SX : { -60.0, 60.0 }) for (const double SY : { -60.0, 60.0 }) Add(Ironwork, FVector(SX, SY, 200), FVector(12, 12, 200));
-				Add(Tank, FVector(0, 0, 390), FVector(190, 190, 190));
-				Add(TankRoof, FVector(0, 0, 520), FVector(216, 216, 80));
+				// Alternating long and short corner stones.
+				if (!bParty) for (int32 Row = 0; Row < 4; ++Row)
+				{
+					const double Long = Row % 2 ? 90 : 56;
+					Add(Trim, FVector(Out.X * (107 - Long * 0.5), Out.Y * (107 - Long * 0.5), -75 + Row * 50), FVector(Long, Long, 44));
+				}
+			}
+			else if (bTower)
+			{
+				// Ribs that run all the way up.
+				for (const double Along : { -62.0, 0.0, 62.0 })
+				{
+					Add(Trim, FVector(Along, Out.Y * 104, 0), FVector(22, 12, 200));
+					if (!bParty) Add(Trim, FVector(Out.X * 104, Along, 0), FVector(12, 22, 200));
+				}
+			}
+			else
+			{
+				Add(Trim, FVector(0, Out.Y * 104, 0), FVector(120, 8, 200));
+				if (!bParty) Add(Trim, FVector(Out.X * 104, 0, 0), FVector(8, 120, 200));
+			}
+			if (bTop)
+			{
+				Add(Ledge, FVector(0, 0, 122), FVector(bParty ? 200 : 214, 214, 44));
+				if (!bTower) Add(Trim, FVector(0, Out.Y * 12, 88), FVector(bParty ? 200 : 244, 236, 30));
 			}
 			continue;
 		}
 
-		FVector Out = FVector::ZeroVector;
-		if (X == 0) Out.X = -1; else if (X == Structure.NX - 1) Out.X = 1; else Out.Y = Y == 0 ? -1 : 1;
 		const FVector Side(FMath::Abs(Out.Y), FMath::Abs(Out.X), 0);
 		const FVector Deep(FMath::Abs(Out.X), FMath::Abs(Out.Y), 0);
 		// Width runs along the wall, depth sticks out of it.
@@ -119,7 +156,17 @@ void ARBBuilding::Construct(int32 CellsX, int32 CellsY, int32 Stories, const FLi
 		{
 			Add(Comp, Side * Along + Out * (100 + Proud) + FVector(0, 0, Up), Side * Width + Deep * Depth + FVector(0, 0, High));
 		};
+		// A low wall round every roof and terrace.
+		if (bTop) Face(Ledge, 0, -12, 122, 200, 26, 44);
+		if (Z % 2 == 1) Face(Floors, 0, -122, 80, 200, 156, 40);
 
+		if (bParty)
+		{
+			if (Z == 0) Face(Boards, 0, -122, -98, 200, 156, 4);
+			Face(Walls, 0, -22, 0, 200, 44, 200);
+			Face(Plaster, 0, -46, 0, 200, 4, 200);
+			continue;
+		}
 		if (Z == 0)
 		{
 			Face(Boards, 0, -122, -98, 200, 156, 4);
@@ -128,13 +175,30 @@ void ARBBuilding::Construct(int32 CellsX, int32 CellsY, int32 Stories, const FLi
 				// Wide and tall enough for anyone but the Landlord. The door stands open against the inside.
 				for (const double Along : { -90.0, 90.0 }) Face(Shopfront, Along, -22, 0, 20, 44, 200);
 				for (const double Along : { -78.0, 78.0 }) Face(Trim, Along, -20, 0, 8, 60, 200);
+				for (const double Along : { -94.0, 94.0 }) Face(Trim, Along, 8, 0, 14, 22, 200);
 				Face(Ironwork, -84, -112, 10, 8, 130, 216);
 				continue;
 			}
 			Face(Shopfront, 0, -22, 0, 200, 44, 200);
 			Face(Plaster, 0, -46, 0, 200, 4, 200);
-			Face(ShopGlass, 0, 1, -5, 165, 8, 120);
-			Face(Daylight, 0, -49, -5, 165, 4, 120);
+			if (Look == ELook::Brownstone)
+			{
+				// A front room, with railings on the sidewalk.
+				Face(Trim, 0, 2, 0, 116, 8, 150);
+				Face(Glass, 0, 5, 0, 88, 8, 124);
+				Face(Ironwork, 0, 7, 0, 88, 8, 6);
+				if (Out.Y != 0) for (int32 Bar = 0; Bar < 5; ++Bar) Face(Ironwork, -80 + Bar * 40, 62, -55, 5, 5, 90);
+				if (Out.Y != 0) Face(Ironwork, 0, 62, -14, 200, 6, 6);
+			}
+			else
+			{
+				Face(LitGlass, 0, 1, 4, 172, 8, 126);
+				Face(Ironwork, 0, 4, 4, 6, 6, 126);
+				Face(Ironwork, 0, 4, 40, 172, 6, 5);
+				Face(Trim, 0, 4, -78, 200, 14, 34);
+				if (Look != ELook::Brick) for (const double Along : { -91.0, 91.0 }) Face(Trim, Along, 8, 0, 18, 22, 200);
+			}
+			Face(Daylight, 0, -49, 0, 150, 4, 120);
 			continue;
 		}
 		// A thin outer wall with the floor running up to it, so rooms show once the wall is gone.
@@ -142,33 +206,70 @@ void ARBBuilding::Construct(int32 CellsX, int32 CellsY, int32 Stories, const FLi
 		if (bOverDoor) Face(Walls, 0, -22, 35, 200, 44, 130);
 		else Face(Walls, 0, -22, 0, 200, 44, 200);
 		Face(Plaster, 0, -46, bOverDoor ? 35 : 0, 200, 4, bOverDoor ? 130 : 200);
-		if (Z % 2 == 1) Face(Floors, 0, -122, 80, 200, 156, 40);
 		if (bOverDoor)
 		{
 			for (const double Along : { -90.0, 90.0 }) Face(Shopfront, Along, -22, -65, 20, 44, 70);
-			Face(Trim, 0, 4, -20, 200, 30, 24);
-			Face(Stripe, 0, 6, 28, 190, 14, 60); // the sign over the door
+			Face(Trim, 0, 10, -20, 208, 40, 20);
+			if (Look == ELook::Brownstone || Look == ELook::Bank) continue;
+			// A canopy out over the sidewalk.
+			Face(Stripe, 0, 74, -40, 170, 148, 14);
+			Face(Cream, 0, 149, -46, 170, 6, 26);
 			continue;
 		}
-		if (Z == 1)
+		if (Z == 1 && (Look == ELook::Brick || Look == ELook::Loft))
 		{
 			// A striped awning hangs over the shopfront.
-			for (int32 Band = 0; Band < 4; ++Band) Face(Band % 2 ? Cream : Stripe, -75 + Band * 50, 55, -85, 50, 110, 22);
-			for (int32 Band = 0; Band < 4; ++Band) Face(Band % 2 ? Cream : Stripe, -75 + Band * 50, 106, -104, 50, 8, 30);
+			for (int32 Band = 0; Band < 4; ++Band) Face(Band % 2 ? Cream : Stripe, -75 + Band * 50, 55, -85, 50, 110, 18);
+			for (int32 Band = 0; Band < 4; ++Band) Face(Band % 2 ? Cream : Stripe, -75 + Band * 50, 106, -102, 50, 8, 26);
 		}
-		Face(Trim, 0, 1, 10, 104, 8, 142);
-		Face(Glass, 0, 4, 8, 82, 8, 122);
-		Face(Ironwork, 0, 6, 8, 82, 8, 7);
-		Face(Trim, 0, 8, -66, 122, 24, 14);
-		Face(Trim, 0, -49, 8, 100, 5, 140);
-		Face(Daylight, 0, -52, 8, 82, 5, 122);
-		if (bTop)
+		else if (Z == 1 && Look != ELook::Brownstone) Face(Trim, 0, 8, -88, 200, 24, 24);
+
+		// Now and then someone is home.
+		const bool bLit = (X * 7 + Y * 11 + Z * 13 + Lot.BX * 5) % 9 == 0;
+		UInstancedStaticMeshComponent* Pane = bLit ? LitGlass : Glass;
+		switch (Look)
 		{
-			Face(Trim, 0, 14, 88, 200, 50, 26);
-			for (const double Along : { -66.0, 0.0, 66.0 }) Face(Trim, Along, 12, 64, 20, 34, 26);
+		case ELook::Glass:
+			// Glass from floor to floor, with thin bars between.
+			Face(Pane, 0, 3, 6, 194, 8, 168);
+			for (const double Along : { -98.0, 0.0 }) Face(Trim, Along, 6, 0, 4, 14, 200);
+			Face(Ironwork, 0, 5, -88, 200, 10, 22);
+			break;
+		case ELook::Deco:
+			// Windows in tall recessed strips between ribs.
+			for (const double Along : { -50.0, 50.0 }) { Face(Pane, Along, 2, 14, 58, 6, 128); Face(Ironwork, Along, 2, -72, 58, 6, 40); }
+			for (const double Along : { -90.0, 0.0, 90.0 }) Face(Trim, Along, 5, 0, 20, 14, 200);
+			break;
+		case ELook::Loft:
+		case ELook::Bank:
+			// Big windows in an iron front, with a sill along every story.
+			Face(Pane, 0, 2, 8, 146, 6, 144);
+			for (const double Along : { -25.0, 25.0 }) Face(Ironwork, Along, 4, 8, 6, 6, 144);
+			Face(Ironwork, 0, 4, 30, 146, 6, 6);
+			for (const double Along : { -89.0, 89.0 }) Face(Trim, Along, 7, 0, 22, 16, 200);
+			Face(Trim, 0, 10, -84, 200, 26, 18);
+			break;
+		default:
+			// Sash windows with a stone head and sill.
+			Face(Pane, 0, 3, 6, 84, 8, 128);
+			Face(Ironwork, 0, 5, 6, 84, 8, 7);
+			for (const double Along : { -46.0, 46.0 }) Face(Trim, Along, 4, 6, 9, 10, 128);
+			Face(Trim, 0, 8, -66, 120, 24, 14);
+			Face(Trim, 0, 6, 80, 116, 18, 24);
+			break;
 		}
+		Face(Daylight, 0, -49, 8, 82, 5, 122);
+
+		if (bTop && !bTower)
+		{
+			// A deep cornice on brackets.
+			Face(Trim, 0, 18, 88, 200, 54, 26);
+			for (const double Along : { -66.0, 0.0, 66.0 }) Face(Trim, Along, 14, 62, 20, 38, 28);
+		}
+		else if (bTop) Face(Trim, 0, 6, 92, 200, 18, 16);
+
 		// Fire escape: a balcony on every upper story with a slanted ladder between them.
-		const bool bEscape = Out.X != 0 && Y == Structure.NY / 2 && Z >= 2;
+		const bool bEscape = Look == ELook::Brick && Z >= 2 && !Lot.bBright && (Out.Y != 0 ? X == Structure.NX / 2 - 1 : Y == Structure.NY / 2);
 		if (bEscape && Z % 2 == 0)
 		{
 			Face(Ironwork, 0, 60, -84, 190, 112, 8);
@@ -177,7 +278,167 @@ void ARBBuilding::Construct(int32 CellsX, int32 CellsY, int32 Stories, const FLi
 		}
 		else if (bEscape && !bTop)
 		{
-			for (const double Rail : { 40.0, 90.0 }) Add(Ironwork, Out * (100 + Rail) + FVector(0, 0, -90), FVector(8, 8, 420), FRotator(0, 0, 24));
+			const FRotator Slant = Out.X != 0 ? FRotator(0, 0, 24) : FRotator(24, 0, 0);
+			for (const double Rail : { 40.0, 90.0 }) Add(Ironwork, Out * (100 + Rail) + FVector(0, 0, -90), FVector(8, 8, 420), Slant);
+		}
+	}
+
+	if (Look == ELook::Bank)
+	{
+		// Columns along the front.
+		UInstancedStaticMeshComponent* Shafts = Layer(FLinearColor(0.93f, 0.9f, 0.82f), ELayer::Trim, EShape::Cylinder);
+		for (int32 X = 1; X < Structure.NX; ++X)
+		{
+			for (int32 Z = 0; Z < 4; ++Z) AddPiece(Structure.Index(X, 0, Z), Shafts, FTransform(FRotator::ZeroRotator, CellLocal(Structure.Index(X, 0, Z)) + FVector(-100, -146, 0), FVector(0.56, 0.56, 2.0)));
+			AddPiece(Structure.Index(X, 0, 4), Trim, FTransform(FRotator::ZeroRotator, CellLocal(Structure.Index(X, 0, 4)) + FVector(-100, -140, -70), FVector(2.0, 0.9, 0.5)));
+		}
+	}
+
+	static const struct { const TCHAR* Name; const char* Board; } ShopSigns[] = {
+		{ TEXT("Noodle bar"), "NOODLES" }, { TEXT("Laundromat"), "WASH" }, { TEXT("Record shop"), "RECORDS" }, { TEXT("Arcade"), "ARCADE" },
+		{ TEXT("Bakery"), "BAGELS" }, { TEXT("Library"), "BOOKS" }, { TEXT("Pizzeria"), "PIZZA" }, { TEXT("Deli"), "DELI" }, { TEXT("Borough Bank"), "BANK" } };
+	for (const auto& One : ShopSigns)
+	{
+		if (!(Label == One.Name)) continue;
+		for (const bool bSouth : { true, false }) Sign(One.Board, Look == ELook::Bank ? 5 : 1, bSouth, Look == ELook::Bank ? Trim : Stripe, Look == ELook::Bank ? Ironwork : Cream);
+	}
+	if (Lot.bBright)
+	{
+		static const char* Ads[] = { "HEROES", "PIZZA!", "BAGELS", "DANCE!", "SODA", "MOVIES" };
+		static const FLinearColor Paper[] = { {0.9f, 0.05f, 0.25f}, {0.02f, 0.3f, 0.85f}, {0.98f, 0.65f, 0.02f}, {0.03f, 0.55f, 0.45f}, {0.45f, 0.08f, 0.7f}, {0.95f, 0.3f, 0.05f} };
+		const FVector Outs[] = { FVector(Lot.Corner(), 0, 0), FVector(0, -1, 0), FVector(0, 1, 0) };
+		for (int32 I = 0; I < 3; ++I)
+		{
+			// The first one short enough for this wall.
+			const int32 Room = (Outs[I].Y != 0.0 ? Structure.NX : Structure.NY) - 1;
+			int32 Pick = (I * 2 + (Lot.Place ? 1 : 0)) % 6;
+			for (int32 Try = 0; Try < 6 && static_cast<int32>(FCStringAnsi::Strlen(Ads[Pick])) > Room; ++Try) Pick = (Pick + 1) % 6;
+			Billboard(Ads[Pick], Outs[I], Layer(Paper[Pick], ELayer::Trim), Layer(FLinearColor(1.f, 0.97f, 0.88f), ELayer::Trim), Ironwork);
+		}
+	}
+	Rooftop();
+}
+
+// Raised letters over the shopfront, on the side that faces the street.
+void ARBBuilding::Sign(const char* Text, int32 Z, bool bSouth, UInstancedStaticMeshComponent* Board, UInstancedStaticMeshComponent* Letters)
+{
+	int32 Count = 0;
+	while (Text[Count]) ++Count;
+	constexpr double Dot = 13.0;
+	const double Wide = (Count * 4 - 1) * Dot, Face = bSouth ? -1.0 : 1.0;
+	const double Wall = Face * (Structure.NY * CellSize * 0.5), Up = Z * CellSize + 118.0;
+	// Seen from the street, left to right runs against X on the south side.
+	auto Put = [&](UInstancedStaticMeshComponent* Comp, double Along, double Proud, double High, const FVector& Size)
+	{
+		const double AtX = Along * Face;
+		const int32 X = FMath::Clamp(static_cast<int32>((AtX + Structure.NX * CellSize * 0.5) / CellSize), 0, Structure.NX - 1);
+		AddPiece(Structure.Index(X, bSouth ? 0 : Structure.NY - 1, Z), Comp, FTransform(FRotator::ZeroRotator, FVector(AtX, Wall + Face * Proud, High), Size / 100.0));
+	};
+	// The board is cut at the blocks behind it, so it breaks along with them.
+	const int32 Cuts = FMath::Max(1, FMath::CeilToInt32(static_cast<float>((Wide + 40.0) / CellSize)));
+	for (int32 I = 0; I < Cuts; ++I) Put(Board, ((I + 0.5) / Cuts - 0.5) * (Wide + 40.0), 20, Up, FVector((Wide + 40.0) / Cuts, 16, Dot * 7.0));
+	for (int32 I = 0; I < Count; ++I) for (int32 Row = 0; Row < 5; ++Row) for (int32 Column = 0; Column < 3; ++Column)
+	{
+		if (RB::LetterDot(Text[I], Column, Row)) Put(Letters, (I * 4 + Column + 0.5) * Dot - Wide * 0.5, 32, Up + (2 - Row) * Dot, FVector(Dot, 10, Dot));
+	}
+}
+
+// A wall-sized advert, one letter to a block.
+void ARBBuilding::Billboard(const char* Text, const FVector& Out, UInstancedStaticMeshComponent* Board, UInstancedStaticMeshComponent* Letters, UInstancedStaticMeshComponent* Frame)
+{
+	int32 Count = 0;
+	while (Text[Count]) ++Count;
+	const bool bAcrossX = Out.Y != 0.0;
+	const int32 Room = (bAcrossX ? Structure.NX : Structure.NY) - 1;
+	Count = FMath::Min(Count, Room);
+	// Left to right for someone looking at it.
+	const FVector Right(Out.Y, -Out.X, 0);
+	const double Edge = (bAcrossX ? Structure.NY : Structure.NX) * CellSize * 0.5;
+	constexpr int32 From = 3, Rows = 3;
+	for (int32 I = 0; I < Count; ++I) for (int32 Row = 0; Row < Rows; ++Row)
+	{
+		const double Along = (I + 0.5 - Count * 0.5) * CellSize;
+		const FVector Flat = Right * Along + Out * (Edge - 50.0);
+		const int32 X = FMath::Clamp(static_cast<int32>((Flat.X + Structure.NX * CellSize * 0.5) / CellSize), 0, Structure.NX - 1);
+		const int32 Y = FMath::Clamp(static_cast<int32>((Flat.Y + Structure.NY * CellSize * 0.5) / CellSize), 0, Structure.NY - 1);
+		const int32 Z = From + Row, Index = Structure.Index(X, Y, Z);
+		if (!Structure.Cells[Index].Standing()) continue;
+		auto Put = [&](UInstancedStaticMeshComponent* Comp, double Off, double Proud, double Up, double Wide, double Thick, double High)
+		{
+			const FVector At = Right * (Along + Off) + Out * (Edge + Proud) + FVector(0, 0, Up);
+			AddPiece(Index, Comp, FTransform(FRotator::ZeroRotator, At, FVector(FMath::Abs(Right.X) * Wide + FMath::Abs(Out.X) * Thick, FMath::Abs(Right.Y) * Wide + FMath::Abs(Out.Y) * Thick, High) / 100.0));
+		};
+		const double Mid = (Z + 0.5) * CellSize;
+		Put(Board, 0, 38, Mid, 200, 24, 200);
+		if (Row == 0) Put(Frame, 0, 42, Mid - 96, 200, 34, 14);
+		if (Row == Rows - 1) Put(Frame, 0, 42, Mid + 96, 200, 34, 14);
+		if (I == 0) Put(Frame, -96, 42, Mid, 14, 34, 200);
+		if (I == Count - 1) Put(Frame, 96, 42, Mid, 14, 34, 200);
+		// The letter is taller than one block, so each block carries its own squares of it.
+		constexpr double Dot = 54.0;
+		for (int32 Line = 0; Line < 5; ++Line)
+		{
+			const double Up = (From + Rows * 0.5) * CellSize + (2 - Line) * 100.0;
+			if (Up < Z * CellSize || Up >= (Z + 1) * CellSize) continue;
+			for (int32 Column = 0; Column < 3; ++Column) if (RB::LetterDot(Text[I], Column, Line)) Put(Letters, (Column - 1) * Dot, 56, Up, Dot, 14, 100);
+		}
+	}
+}
+
+// Water towers, cooling units and vents, on the roof and on every terrace.
+void ARBBuilding::Rooftop()
+{
+	using RBArt::EShape;
+	const FLinearColor Timber(0.32f, 0.17f, 0.08f);
+	UInstancedStaticMeshComponent* Tank = Layer(Timber, ELayer::Trim, EShape::Cylinder);
+	UInstancedStaticMeshComponent* TankRoof = Layer(Timber * 0.55f, ELayer::Trim, EShape::Cone);
+	UInstancedStaticMeshComponent* Metal = Layer(FLinearColor(0.5f, 0.53f, 0.55f), ELayer::Trim);
+	UInstancedStaticMeshComponent* Dark = Layer(FLinearColor(0.05f, 0.055f, 0.065f), ELayer::Trim);
+	const int32 Top = Structure.NZ - 1, LastX = Structure.SpanX(Top) - 2;
+	auto Put = [&](UInstancedStaticMeshComponent* Comp, int32 Index, const FVector& Offset, const FVector& Size)
+	{
+		AddPiece(Index, Comp, FTransform(FRotator::ZeroRotator, CellLocal(Index) + FVector(0, 0, 100) + Offset, Size / 100.0));
+	};
+	const bool bWater = Lot.Look == RB::ELook::Brick || Lot.Look == RB::ELook::Loft || (Lot.Look == RB::ELook::Deco && Lot.Place == 0);
+	if (bWater)
+	{
+		const int32 Under = Structure.Index(LastX, 1, Top);
+		for (const double SX : { -62.0, 62.0 }) for (const double SY : { -62.0, 62.0 }) Put(Dark, Under, FVector(SX, SY, 110), FVector(12, 12, 220));
+		Put(Dark, Under, FVector(0, 0, 214), FVector(176, 176, 12));
+		Put(Tank, Under, FVector(0, 0, 320), FVector(190, 190, 200));
+		for (const double Hoop : { 250.0, 320.0, 390.0 }) Put(Tank, Under, FVector(0, 0, Hoop), FVector(196, 196, 8));
+		Put(TankRoof, Under, FVector(0, 0, 458), FVector(214, 214, 80));
+	}
+	if (Lot.Look == RB::ELook::Deco)
+	{
+		// A stepped crown and a mast on the tallest part, over the far end of the roof.
+		UInstancedStaticMeshComponent* Crown = Layer(FMath::Lerp(Color, FLinearColor(0.95f, 0.9f, 0.8f), 0.3f), ELayer::Trim);
+		const int32 Under = Structure.Index(LastX, Structure.SpanY(Top) - 2, Top);
+		Put(Crown, Under, FVector(0, 0, 70), FVector(200, 200, 140));
+		Put(Crown, Under, FVector(0, 0, 190), FVector(140, 140, 100));
+		Put(Crown, Under, FVector(0, 0, 280), FVector(80, 80, 80));
+		Put(Metal, Under, FVector(0, 0, 480), FVector(12, 12, 320));
+	}
+	const FVector Clear = FVector(Structure.NX, Structure.NY, 0) * 0.5;
+	for (int32 I = 0; I < Pieces.Num(); ++I)
+	{
+		if (Structure.Cells[I].Kind != RB::ECell::Slab) continue;
+		const int32 X = I % Structure.NX, Y = (I / Structure.NX) % Structure.NY, Z = I / (Structure.NX * Structure.NY);
+		if (!Structure.IsTop(X, Y, Z)) continue;
+		// The middle of the roof stays open for people to land and stand on.
+		if (FMath::Abs(X - Clear.X) < 1.9 && FMath::Abs(Y - Clear.Y) < 1.9) continue;
+		if (Z == Top && ((X == LastX && Y == 1) || (X == LastX && Y == Structure.SpanY(Top) - 2))) continue;
+		const int32 Pick = (X * 5 + Y * 3 + Z + Lot.BX + Lot.BY * 2 + Lot.Place) % 6;
+		if (Pick == 0)
+		{
+			Put(Metal, I, FVector(0, 0, 46), FVector(130, 110, 80));
+			Put(Dark, I, FVector(0, 0, 88), FVector(90, 90, 6));
+			Put(Dark, I, FVector(0, -56, 46), FVector(100, 4, 44));
+		}
+		else if (Pick == 2)
+		{
+			Put(Metal, I, FVector(30, 20, 40), FVector(26, 26, 80));
+			Put(Metal, I, FVector(30, 20, 84), FVector(44, 44, 12));
 		}
 	}
 }
@@ -221,19 +482,18 @@ void ARBBuilding::Stairs(UInstancedStaticMeshComponent* Steps, UInstancedStaticM
 
 void ARBBuilding::Furnish()
 {
-	const RB::FRooms Rooms{ Structure.NX, Structure.NY };
-	UInstancedStaticMeshComponent* Wood = Layer(FLinearColor(0.5f, 0.27f, 0.1f), true);
-	UInstancedStaticMeshComponent* Cloth = Layer(FLinearColor(0.62f, 0.09f, 0.1f), true);
-	UInstancedStaticMeshComponent* Pale = Layer(FLinearColor(0.85f, 0.83f, 0.76f), true);
-	UInstancedStaticMeshComponent* Dark = Layer(FLinearColor(0.09f, 0.09f, 0.13f), true);
-	UInstancedStaticMeshComponent* Bright = Layer(FLinearColor(0.12f, 0.65f, 0.8f), false);
-	UInstancedStaticMeshComponent* Gold = Layer(FLinearColor(0.95f, 0.62f, 0.08f), false);
-	UInstancedStaticMeshComponent* Boards = Layer(FLinearColor(0.42f, 0.24f, 0.12f), false);
-	UInstancedStaticMeshComponent* Partition = Layer(FLinearColor(0.72f, 0.6f, 0.42f), true);
+	UInstancedStaticMeshComponent* Wood = Layer(FLinearColor(0.5f, 0.27f, 0.1f), ELayer::InsideSolid);
+	UInstancedStaticMeshComponent* Cloth = Layer(FLinearColor(0.62f, 0.09f, 0.1f), ELayer::InsideSolid);
+	UInstancedStaticMeshComponent* Pale = Layer(FLinearColor(0.85f, 0.83f, 0.76f), ELayer::InsideSolid);
+	UInstancedStaticMeshComponent* Dark = Layer(FLinearColor(0.09f, 0.09f, 0.13f), ELayer::InsideSolid);
+	UInstancedStaticMeshComponent* Bright = Layer(FLinearColor(0.12f, 0.65f, 0.8f), ELayer::Inside);
+	UInstancedStaticMeshComponent* Gold = Layer(FLinearColor(0.95f, 0.62f, 0.08f), ELayer::Inside);
+	UInstancedStaticMeshComponent* Boards = Layer(FLinearColor(0.42f, 0.24f, 0.12f), ELayer::Inside);
+	UInstancedStaticMeshComponent* Partition = Layer(FLinearColor(0.72f, 0.6f, 0.42f), ELayer::InsideSolid);
 
 	enum class ERoom : uint8 { Cafe, Laundry, Shelves, Arcade, Bank, Home, Office };
 	ERoom Shop = ERoom::Home;
-	if (Label == TEXT("Noodle bar") || Label == TEXT("Bakery")) Shop = ERoom::Cafe;
+	if (Label == TEXT("Noodle bar") || Label == TEXT("Bakery") || Label == TEXT("Pizzeria") || Label == TEXT("Deli")) Shop = ERoom::Cafe;
 	else if (Label == TEXT("Laundromat")) Shop = ERoom::Laundry;
 	else if (Label == TEXT("Record shop") || Label == TEXT("Library")) Shop = ERoom::Shelves;
 	else if (Label == TEXT("Arcade")) Shop = ERoom::Arcade;
@@ -243,6 +503,8 @@ void ARBBuilding::Furnish()
 	{
 		if (Structure.Cells[I].Kind != RB::ECell::Room) continue;
 		const int32 X = I % Structure.NX, Y = (I / Structure.NX) % Structure.NY, Z = I / (Structure.NX * Structure.NY);
+		const int32 EndX = Structure.SpanX(Z), EndY = Structure.SpanY(Z);
+		const RB::FRooms Rooms{ EndX, EndY };
 		const FVector Floor = CellLocal(I) - FVector(0, 0, 100);
 		// Everything is placed by its middle, except that Up is measured from the floor to its underside.
 		auto Add = [&](UInstancedStaticMeshComponent* Comp, double AtX, double AtY, double Up, double SizeX, double SizeY, double High)
@@ -252,14 +514,14 @@ void ARBBuilding::Furnish()
 		if (Rooms.HasWall(X, Y))
 		{
 			// Runs on past the last cell to meet the outer wall.
-			const double Low = Y == 1 ? -256 : -100, High = Y == Structure.NY - 2 ? 256 : 100;
+			const double Low = Y == 1 ? -256 : -100, High = Y == EndY - 2 ? 256 : 100;
 			Add(Partition, -100, (Low + High) * 0.5, 0, 12, High - Low, 358);
 		}
 
 		const ERoom Room = Z == 0 ? Shop : Z % 4 == 2 ? ERoom::Home : ERoom::Office;
 		const int32 Pick = (X * 7 + Y * 13 + Z * 5 + Structure.NX) % 4;
 		// The strip along the outer wall is always free for shelves and cabinets, even beside a walkway.
-		if (X == Structure.NX - 2)
+		if (X == EndX - 2)
 		{
 			if (Room == ERoom::Arcade) { Add(Dark, 212, 0, 0, 80, 74, 190); Add(Bright, 170, 0, 105, 6, 58, 50); Add(Gold, 170, 0, 162, 6, 62, 20); }
 			else if (Room == ERoom::Laundry) { for (const double Side : { -46.0, 46.0 }) { Add(Pale, 215, Side, 0, 78, 84, 100); Add(Bright, 174, Side, 28, 5, 48, 48); } }
@@ -293,7 +555,7 @@ void ARBBuilding::Furnish()
 			Add(Cloth, -23, 0, 82, 34, 66, 10);
 			break;
 		case ERoom::Bank:
-			if (Y == 1 || X == Structure.NX - 3) { Add(Pale, 10, 0, 4, 150, 150, 210); Add(Dark, 10, 78, 40, 90, 8, 130); Add(Gold, 10, 84, 96, 26, 8, 26); }
+			if (Y == 1 || X == EndX - 3) { Add(Pale, 10, 0, 4, 150, 150, 210); Add(Dark, 10, 78, 40, 90, 8, 130); Add(Gold, 10, 84, 96, 26, 8, 26); }
 			else { Add(Wood, 10, 0, 4, 60, 196, 104); Add(Pale, 10, 0, 108, 76, 200, 8); }
 			break;
 		case ERoom::Home:
@@ -341,7 +603,9 @@ void ARBBuilding::LightRooms()
 bool ARBBuilding::IsInside(const FVector& At) const
 {
 	const FVector Local = At - GetActorLocation();
-	return !bDown && FMath::Abs(Local.X) < Structure.NX * CellSize * 0.5 && FMath::Abs(Local.Y) < Structure.NY * CellSize * 0.5 && Local.Z > 0.0 && Local.Z < Height();
+	const double X = Local.X / CellSize + Structure.NX * 0.5, Y = Local.Y / CellSize + Structure.NY * 0.5, Z = Local.Z / CellSize;
+	// Out on a terrace is outside.
+	return !bDown && X > 0.0 && Y > 0.0 && Z > 0.0 && Structure.Within(static_cast<int32>(X), static_cast<int32>(Y), static_cast<int32>(Z));
 }
 
 void ARBBuilding::FoldAwnings(const FVector& At, float Radius)
@@ -410,7 +674,8 @@ void ARBBuilding::Break(int32 Cell, const FVector& Velocity)
 	{
 		// The rules have already emptied this cell, so its part of the building is read from where it sits.
 		const int32 X = Cell % Structure.NX, Y = (Cell / Structure.NX) % Structure.NY, Z = Cell / (Structure.NX * Structure.NY);
-		const bool bEdgeX = X == 0 || X == Structure.NX - 1, bEdgeY = Y == 0 || Y == Structure.NY - 1;
+		FVector Out = Outward(X, Y, Z);
+		const bool bEdgeX = Out.X != 0.0, bEdgeY = Out.Y != 0.0;
 		const bool bSlab = !bEdgeX && !bEdgeY, bColumn = bEdgeX && bEdgeY;
 		if (bSlab && (Z % 2 == 0 || RB::FRooms::IsStair(X, Y)))
 		{
@@ -425,9 +690,6 @@ void ARBBuilding::Break(int32 Cell, const FVector& Velocity)
 			Pieces[Cell].Empty();
 			return;
 		}
-		FVector Out = FVector::ZeroVector;
-		if (X == 0) Out.X = -1; else if (X == Structure.NX - 1) Out.X = 1;
-		if (bColumn || Out.X == 0) Out.Y = Y == 0 ? -1 : 1;
 		// The ready-made walls face -Y and the corners point to +X -Y.
 		const double Yaw = bSlab ? 0.0 : FMath::RadiansToDegrees(FMath::Atan2(Out.Y, Out.X)) + (bColumn ? 45.0 : 90.0);
 		const RBArt::EBlock Block = bSlab ? RBArt::EBlock::Floor : bColumn ? RBArt::EBlock::Corner : Z == 0 ? RBArt::EBlock::Shop : RBArt::EBlock::Window;

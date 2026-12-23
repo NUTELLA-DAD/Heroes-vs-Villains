@@ -60,8 +60,8 @@ void ARBReel::Begin(int32 Next)
 	}
 	PC->Play(Scene == Swinging ? 1 : 2);
 	Star = Cast<ARBHero>(PC->GetPawn());
-	for (ARBHero* One : Mode->Heroes) if (One && One != Star.Get()) One->SetActorLocation(FVector(-9000, -9000 + 300 * FMath::RandRange(0, 5), 200), false, nullptr, ETeleportType::TeleportPhysics);
-	Stage = Scene == Swinging ? FVector(-6000, 0, 110) : FVector(1800, 0, 110);
+	for (ARBHero* One : Mode->Heroes) if (One && One != Star.Get()) One->SetActorLocation(FVector(-RB::Shore + 350, -3000 + 300 * FMath::RandRange(0, 5), 200), false, nullptr, ETeleportType::TeleportPhysics);
+	Stage = Scene == Swinging ? FVector(-RB::HalfX + 1500, 0, 110) : FVector(2000, 0, 110);
 	Star->SetActorLocation(Stage, false, nullptr, ETeleportType::TeleportPhysics);
 	PC->SetControlRotation(FRotator(-6, 0, 0));
 	Blows = Star->GetBlowCount();
@@ -139,7 +139,7 @@ FRBInput ARBReel::AutoSwing(float DeltaSeconds)
 	bHung = bNow;
 	// Turns round before running out of city.
 	APlayerController* PC = GetWorld()->GetFirstPlayerController();
-	if (PC && FMath::Abs(Star->GetActorLocation().X) > ARBCity::HalfCity - 900.0)
+	if (PC && FMath::Abs(Star->GetActorLocation().X) > RB::HalfX - 900.0)
 	{
 		const double Home = Star->GetActorLocation().X > 0.0 ? 180.0 : 0.0;
 		PC->SetControlRotation(FMath::RInterpTo(PC->GetControlRotation(), FRotator(-6, Home, 0), DeltaSeconds, 3.f));
