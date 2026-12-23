@@ -560,7 +560,10 @@ void ARBLatch::LetGo(bool bJump)
 	// No higher than a little above the hook, where the next one can still be found.
 	const double Rise = FMath::Max(bJump ? 450.0 : 250.0, Hook.Z - GetActorLocation().Z + (bJump ? 500.0 : 250.0));
 	const RB::FVec3 V = RB::FLine::Level(Line.Release(bJump), Rise, FMath::Abs(Move->GetGravityZ()));
-	Move->Velocity = FVector(V.X, V.Y, V.Z);
+	// At the top of a short, fast swing the line can already be pulling back. Carry on the way they were really going.
+	const FVector Real = Move->Velocity;
+	const bool bBack = Real.X * V.X + Real.Y * V.Y < 0.0;
+	Move->Velocity = FVector(bBack ? Real.X : V.X, bBack ? Real.Y : V.Y, V.Z);
 }
 
 void ARBLatch::Swing(const FRBInput& Input, float DeltaSeconds)
@@ -581,6 +584,7 @@ void ARBLatch::Swing(const FRBInput& Input, float DeltaSeconds)
 		else
 		{
 			SearchIn = 0.08f;
+			if (Input.Move.Y > 0.3 && Vault(Fore)) return;
 			if (Input.bSecondaryPressed) Say(TEXT("Nothing high enough to swing from"));
 			return;
 		}
@@ -599,7 +603,9 @@ void ARBLatch::Swing(const FRBInput& Input, float DeltaSeconds)
 	FCollisionQueryParams Params;
 	Params.AddIgnoredActor(this);
 	const FCollisionObjectQueryParams Solid(ECC_WorldStatic);
-	auto Meets = [&](const FVector& Way) { return GetWorld()->SweepSingleByObjectType(Block, Here, Here + Way, FQuat::Identity, Solid, FCollisionShape::MakeSphere(60.f), Params) && !Block.bStartPenetrating; };
+	// Slimmer than the body, or pressed against a wall the sweep would start inside it and see nothing.
+	const float Slim = GetCapsuleComponent()->GetScaledCapsuleRadius() * 0.8f;
+	auto Meets = [&](const FVector& Way) { return GetWorld()->SweepSingleByObjectType(Block, Here, Here + Way, FQuat::Identity, Solid, FCollisionShape::MakeSphere(Slim), Params) && !Block.bStartPenetrating; };
 	// Going straight up a wall no longer runs into it, so also feel for one just ahead.
 	bool bMet = Meets(Asked * 0.12);
 	if (!bMet && Meets(Fore * 90.0) && FMath::Abs(Block.ImpactNormal.Z) < 0.5) { bMet = true; Asked += Fore * FMath::Max(0.0, 120.0 - Asked.Dot(Fore)); }
@@ -627,7 +633,7 @@ void ARBLatch::Swing(const FRBInput& Input, float DeltaSeconds)
 				const bool bClose = Gap < 150.0;
 				FHitResult Edge;
 				const FVector Over = Here + FVector(0, 0, 170);
-				const bool bTop = bClose && !GetWorld()->SweepSingleByObjectType(Edge, Over, Over + In * (Gap + 260.0), FQuat::Identity, Solid, FCollisionShape::MakeSphere(45.f), Params);
+				const bool bTop = bClose && !GetWorld()->SweepSingleByObjectType(Edge, Over, Over + In * (Gap + 260.0), FQuat::Identity, Solid, FCollisionShape::MakeSphere(Slim), Params);
 				if (bTop || (bClose && Here.Z > Line.Pivot.Z - 260.0))
 				{
 					// Over the edge of the roof, or as high as this hook goes: hop off, and catch the next one from up there.
@@ -647,6 +653,34 @@ void ARBLatch::Swing(const FRBInput& Input, float DeltaSeconds)
 	if (FromPivot.Z > -150.0 && FromPivot.Dot(Fore) > 0.0) { LetGo(false); SearchIn = 0.3f; return; }
 	LineOut = FMath::Min(1.f, LineOut + DeltaSeconds / 0.09f);
 	DrawCable();
+}
+
+bool ARBLatch::Vault(const FVector& Fore)
+{
+	UCharacterMovementComponent* Move = GetCharacterMovement();
+	const FVector Here = GetActorLocation();
+	const FCollisionShape Ball = FCollisionShape::MakeSphere(GetCapsuleComponent()->GetScaledCapsuleRadius() * 0.8f);
+	const FCollisionObjectQueryParams Solid(ECC_WorldStatic);
+	FCollisionQueryParams Params;
+	Params.AddIgnoredActor(this);
+	auto Meets = [&](FHitResult& Hit, const FVector& From, const FVector& To) { return GetWorld()->SweepSingleByObjectType(Hit, From, To, FQuat::Identity, Solid, Ball, Params); };
+	FHitResult Wall;
+	if (!Meets(Wall, Here, Here + Fore * 80.0) || Wall.bStartPenetrating || FMath::Abs(Wall.ImpactNormal.Z) > 0.5) return false;
+	const FVector In = -Wall.ImpactNormal.GetSafeNormal2D();
+	if (Fore.Dot(In) < 0.4) return false;
+	for (double Up = 20.0; Up <= 420.0; Up += 40.0)
+	{
+		FHitResult Hit;
+		const FVector Over = Here + FVector(0, 0, Up);
+		if (Meets(Hit, Here, Over)) return false; // a ceiling
+		if (Meets(Hit, Over, Over + In * (Wall.Distance + 120.0))) continue;
+		// Just enough to bring the feet over the top.
+		const double Needed = FMath::Sqrt(2.0 * FMath::Abs(Move->GetGravityZ()) * (Up + 90.0));
+		Move->SetMovementMode(MOVE_Falling);
+		Move->Velocity = In * 550.0 + FVector(0, 0, FMath::Max(Move->Velocity.Z, Needed));
+		return true;
+	}
+	return false;
 }
 
 void ARBLatch::DrawCable()

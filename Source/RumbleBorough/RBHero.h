@@ -123,6 +123,8 @@ private:
 	void Hang(const FVector& At);
 	void LetGo(bool bJump);
 	void Swing(const FRBInput& Input, float DeltaSeconds);
+	// Hops over something low in the way, such as a hut on a roof, when there is nothing to hook.
+	bool Vault(const FVector& Fore);
 	void DrawCable();
 	virtual void Travel(const FRBInput& Input) override { if (!Grip->IsEmpty() || Talent) LetGo(false); }
 
