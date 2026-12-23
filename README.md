@@ -47,7 +47,7 @@ The mouse or right stick turns the view, and the wheel sets how far back it sits
 With the editor closed, run each script the same way as the toon materials in step 3:
 - `Tools/import_debris.py`: the jagged pieces that broken buildings fall into, and the craters and chunks of broken road. Without them, blocks fall as plain cubes and the road stays whole.
 - `Tools/import_bodies.py`: the four plain bodies and their moves. Without them, characters are simple shapes in the same colors.
-- `Tools/import_designs.py`: finished character designs with their own moves. Without it, thugs, aliens and civilians wear plain bodies.
+- `Tools/import_designs.py`: finished character designs with their own moves. Without it, thugs, aliens, civilians and police wear plain bodies.
 
 ## Characters
 Everyone wears a plain body, colored by role. Only heroes and villains use the oversize one.
@@ -57,7 +57,7 @@ Everyone wears a plain body, colored by role. Only heroes and villains use the o
 | Heroes | Blue | Quarry oversize, Latch small, Hero1 medium, Kite, Squall, Knox and Ice slim, Magnet and Size medium |
 | Villains | Red | The Landlord, oversize and as tall as a five-story building. Gang leaders with powers, oversize or medium |
 | Civilians | White, until the civilian design is imported | The finished civilian in seven shirt colors, or small, medium and slim bodies |
-| Police | Green | Medium and slim |
+| Police | Green, until the officer design is imported | The finished officer, or the medium body |
 | Thugs | Orange, until the thug design is imported | The finished thug, or the medium body |
 
 ## Stars
