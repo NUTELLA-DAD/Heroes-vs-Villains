@@ -51,6 +51,8 @@ void ARBCity::Light()
 	Sky->SetMobility(EComponentMobility::Movable);
 	Sky->bRealTimeCapture = true;
 	Sky->SetIntensity(1.9f);
+	// A little light coming back up off the street, so ceilings and the undersides of ledges are not black.
+	Sky->LowerHemisphereColor = FLinearColor(0.1f, 0.096f, 0.09f);
 	Sky->RegisterComponent();
 
 	UExponentialHeightFogComponent* Fog = NewObject<UExponentialHeightFogComponent>(this);
@@ -263,6 +265,8 @@ void ARBCity::Furniture(int32 X, int32 Y)
 	}
 	Stamp(Stair + FVector(-170, 0, 50), FVector(8, 124, 100), Green, true, FRotator::ZeroRotator, RBArt::EShape::Cube, true);
 	Stamp(Stair + FVector(172, 0, 158), FVector(10, 120, 34), Crack);
+	// Shut, or people wander in and cannot find the way out.
+	Stamp(Stair + FVector(166, 0, 50), FVector(8, 110, 100), Green, true, FRotator::ZeroRotator, RBArt::EShape::Cube, true);
 }
 
 // Two blocks of grass with paths, a pond, rocks and plenty of trees.

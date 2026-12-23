@@ -576,9 +576,9 @@ void ARBBuilding::Furnish()
 	{
 		UPointLightComponent* Lamp = NewObject<UPointLightComponent>(this);
 		Lamp->SetupAttachment(GetRootComponent());
-		Lamp->SetRelativeLocation(FVector(0, 0, Z * CellSize + 300));
+		Lamp->SetRelativeLocation(FVector(0, 0, Z * CellSize + 215));
 		Lamp->SetIntensityUnits(ELightUnits::Candelas);
-		Lamp->SetIntensity(22.f);
+		Lamp->SetIntensity(34.f);
 		Lamp->SetLightColor(FLinearColor(1.f, 0.84f, 0.6f));
 		Lamp->SetAttenuationRadius(FMath::Max(Structure.NX, Structure.NY) * CellSize * 0.62f);
 		Lamp->SetCastShadows(false);
@@ -681,6 +681,81 @@ void ARBBuilding::CarryOutFalls()
 	Paints.Empty();
 }
 
+void ARBBuilding::StartSlump(const TArray<int32>& Cells)
+{
+	TMap<UInstancedStaticMeshComponent*, TArray<FTransform>> Moving;
+	double Low = 1.0e9, High = 0.0;
+	for (const int32 Cell : Cells)
+	{
+		Low = FMath::Min(Low, CellLocal(Cell).Z - CellSize * 0.5);
+		High = FMath::Max(High, CellLocal(Cell).Z + CellSize * 0.5);
+		for (const FPiece& Piece : Pieces[Cell])
+		{
+			UInstancedStaticMeshComponent* Comp = Piece.Comp.Get();
+			if (!Comp) continue;
+			Moving.FindOrAdd(Comp).Add(Piece.Local);
+			Comp->UpdateInstanceTransform(Piece.Instance, FTransform(FVector(0, 0, -50000)), false, true, true);
+		}
+		Pieces[Cell].Empty();
+	}
+	if (Moving.Num() == 0) return;
+
+	FSlump& Slump = Slumps.AddDefaulted_GetRef();
+	const FVector Foot(0, 0, Low);
+	Slump.Pivot = RBArt::Pivot(this, GetRootComponent(), Foot);
+	Slump.Axis = Lean.IsNearlyZero() ? FVector::ForwardVector : FVector::CrossProduct(FVector::UpVector, Lean).GetSafeNormal();
+	Slump.Tall = High;
+	for (const auto& One : Moving)
+	{
+		// The same look, but nothing bumps into it.
+		UInstancedStaticMeshComponent* Copy = NewObject<UInstancedStaticMeshComponent>(this);
+		Copy->SetMobility(EComponentMobility::Movable);
+		Copy->SetupAttachment(Slump.Pivot.Get());
+		Copy->SetRelativeLocation(-Foot);
+		Copy->SetStaticMesh(One.Key->GetStaticMesh());
+		Copy->SetMaterial(0, One.Key->GetMaterial(0));
+		Copy->SetCollisionProfileName(TEXT("NoCollision"));
+		Copy->SetCastShadow(One.Key->CastShadow);
+		Copy->RegisterComponent();
+		Copy->AddInstances(One.Value, false);
+		Slump.Parts.Add(Copy);
+	}
+}
+
+void ARBBuilding::CarryOnSlumps(float DeltaSeconds)
+{
+	ARBWorldFx* Fx = ARBWorldFx::Get(GetWorld());
+	for (int32 I = Slumps.Num() - 1; I >= 0; --I)
+	{
+		FSlump& Slump = Slumps[I];
+		Slump.Age += DeltaSeconds;
+		const double Fallen = 400.0 * Slump.Age * Slump.Age;
+		USceneComponent* Pivot = Slump.Pivot.Get();
+		if (!Pivot || Fallen > Slump.Tall + 300.0)
+		{
+			for (const TWeakObjectPtr<UInstancedStaticMeshComponent>& Part : Slump.Parts) if (Part.IsValid()) Part->DestroyComponent();
+			if (Pivot) Pivot->DestroyComponent();
+			Slumps.RemoveAt(I);
+			continue;
+		}
+		const double Foot = Pivot->GetRelativeLocation().Z + Slump.LastFallen;
+		Pivot->SetRelativeLocationAndRotation(FVector(0, 0, Foot - Fallen), FQuat(Slump.Axis, FMath::DegreesToRadians(FMath::Min(13.0, 7.0 * Slump.Age * Slump.Age))));
+		Slump.LastFallen = Fallen;
+		Slump.PuffIn -= DeltaSeconds;
+		if (!Fx || Slump.PuffIn > 0.f || Fallen < 60.0) continue;
+		// It grinds itself to pieces where it meets the street.
+		Slump.PuffIn = 0.07f;
+		const FVector Half = HalfSize();
+		const bool bAlongX = FMath::RandBool();
+		const double Way = FMath::RandBool() ? 1.0 : -1.0;
+		const FVector Out = bAlongX ? FVector(0, Way, 0) : FVector(Way, 0, 0);
+		const FVector Edge = GetActorLocation() + Out * (bAlongX ? Half.Y : Half.X) + FVector(bAlongX ? FMath::FRandRange(-1.0, 1.0) * Half.X : 0.0, bAlongX ? 0.0 : FMath::FRandRange(-1.0, 1.0) * Half.Y, 130.0);
+		const double Yaw = FMath::RadiansToDegrees(FMath::Atan2(Out.Y, Out.X)) + 90.0;
+		Fx->Shatter(RBArt::EBlock::Window, FTransform(FRotator(0, Yaw, 0), Edge), Color, Out * FMath::FRandRange(150.0, 420.0) + FVector(0, 0, 200));
+		Fx->Dust(Edge, FMath::FRandRange(260.f, 480.f));
+	}
+}
+
 void ARBBuilding::Break(int32 Cell, const FVector& Velocity, bool bPlain)
 {
 	ARBWorldFx* Fx = ARBWorldFx::Get(GetWorld());
@@ -747,6 +822,7 @@ void ARBBuilding::Tick(float DeltaSeconds)
 	LampsIn -= DeltaSeconds;
 	if (LampsIn <= 0.f) { LampsIn = 0.4f; LightRooms(); }
 	CarryOutFalls();
+	CarryOnSlumps(DeltaSeconds);
 	if (SettleIn < 0.f) return;
 	SettleIn -= DeltaSeconds;
 	if (SettleIn > 0.f) return;
@@ -756,13 +832,20 @@ void ARBBuilding::Tick(float DeltaSeconds)
 	// The rubble pool holds what about a hundred and twenty blocks break into. Past that, new pieces would only take the place of others still in the air.
 	const int32 Every = 1 + static_cast<int32>(Falling.size()) / 80;
 	int32 Turn = 0;
+	TArray<int32> Mass;
 	for (int32 Cell : Falling)
 	{
 		// A full collapse topples: the higher the block, the faster it leans out. Otherwise stacked blocks could stay standing.
 		const FVector Topple = Structure.bCollapsed ? Lean * (60.0 + CellLocal(Cell).Z * 0.32) : FVector::ZeroVector;
 		const float Scatter = Structure.bCollapsed ? 200.f : 80.f;
-		Falls.Add({ Cell, Topple + FVector(FMath::FRandRange(-Scatter, Scatter), FMath::FRandRange(-Scatter, Scatter), -120.f), Turn++ % Every != 0 });
+		const bool bPlain = Turn++ % Every != 0;
+		const int32 X = Cell % Structure.NX, Y = (Cell / Structure.NX) % Structure.NY, Z = Cell / (Structure.NX * Structure.NY);
+		// Rooms and stairs are out of sight behind the walls, so they can go a few at a time.
+		const bool bOutside = !Outward(X, Y, Z).IsZero() || (Z % 2 == 1 && !RB::FRooms::IsStair(X, Y));
+		if (bPlain && bOutside) { Mass.Add(Cell); continue; }
+		Falls.Add({ Cell, Topple + FVector(FMath::FRandRange(-Scatter, Scatter), FMath::FRandRange(-Scatter, Scatter), -120.f), bPlain });
 	}
+	if (Mass.Num() > 0) StartSlump(Mass);
 	ARBWorldFx* Fx = ARBWorldFx::Get(GetWorld());
 	if (Fx && Falling.size() > 25) Fx->AddShake(0.5f);
 

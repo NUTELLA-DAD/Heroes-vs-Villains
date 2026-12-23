@@ -72,6 +72,19 @@ private:
 		bool bPlain; // goes without loose pieces of its own
 	};
 	void CarryOutFalls();
+	// The outside of a big fall comes down as one mass, leaning over and sinking into its own rubble.
+	struct FSlump
+	{
+		TWeakObjectPtr<USceneComponent> Pivot;
+		TArray<TWeakObjectPtr<UInstancedStaticMeshComponent>> Parts;
+		FVector Axis = FVector::ZeroVector; // it tips over around this
+		double Tall = 0.0;
+		double LastFallen = 0.0;
+		float Age = 0.f;
+		float PuffIn = 0.f;
+	};
+	void StartSlump(const TArray<int32>& Cells);
+	void CarryOnSlumps(float DeltaSeconds);
 	void Break(int32 Cell, const FVector& Velocity, bool bPlain);
 	void ShowCracked(int32 Cell);
 
@@ -82,6 +95,7 @@ private:
 	TSet<int32> Cracked;
 	TArray<FFall> Falls;
 	int32 NextFall = 0;
+	TArray<FSlump> Slumps;
 	TMap<TWeakObjectPtr<UInstancedStaticMeshComponent>, FLinearColor> Paints;
 	// One soft lamp per story, lit only while someone is near enough to see it.
 	TArray<TWeakObjectPtr<UPointLightComponent>> Lamps;

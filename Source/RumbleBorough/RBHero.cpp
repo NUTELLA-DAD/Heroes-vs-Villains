@@ -285,6 +285,19 @@ void ARBHero::Companion(float DeltaSeconds)
 	}
 	if (To.Size2D() > (Foe ? 150.0 : 450.0)) AddMovementInput(To.GetSafeNormal2D(), 1.f);
 	else if (Foe && !Foe->IsDowned()) Press(false, To);
+	if (Foe) return;
+	// Teammates walk through each other, so they make room instead of standing in the same spot.
+	FVector Apart = FVector::ZeroVector;
+	for (TActorIterator<ARBHero> It(GetWorld()); It; ++It)
+	{
+		const FVector Off = GetActorLocation() - It->GetActorLocation();
+		const double Gap = Off.Size2D();
+		if (*It == this || It->IsOut() || Gap > 150.0) continue;
+		// Two in exactly the same place each pick a way of their own.
+		const double Angle = GetUniqueID() * 2.4;
+		Apart += (Gap > 5.0 ? Off.GetSafeNormal2D() : FVector(FMath::Cos(Angle), FMath::Sin(Angle), 0)) * (1.0 - Gap / 150.0);
+	}
+	if (Apart.Size() > 0.12) AddMovementInput(Apart.GetSafeNormal(), static_cast<float>(FMath::Min(0.6, Apart.Size())));
 }
 
 // The two teammates nearest the fight join in. The rest stay close and leave it to the player.
