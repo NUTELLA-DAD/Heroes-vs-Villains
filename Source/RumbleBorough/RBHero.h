@@ -3,7 +3,7 @@
 #include "CoreMinimal.h"
 #include "RBCharacter.h"
 #include "RBGrip.h"
-#include "Rules/RBLine.h"
+#include "Rules/RBBulk.h"
 #include "Rules/RBShield.h"
 #include "RBHero.generated.h"
 
@@ -45,6 +45,10 @@ protected:
 	// Getting around, which works with full hands; powers need them empty.
 	virtual void Travel(const FRBInput& Input) {}
 	virtual void PartnerMove() {}
+	// The buttons while something is in hand.
+	virtual void UseLoad(const FRBInput& Input);
+	// Called when there is nothing in reach to lift, for anyone who can find something anyway.
+	virtual bool FindLoad() { return false; }
 	virtual void Companion(float DeltaSeconds);
 	// Which button throws the light blows. The left one, unless a hero needs it for something else.
 	virtual bool PunchPressed(const FRBInput& Input) const { return Input.bPrimaryPressed; }
@@ -54,6 +58,8 @@ protected:
 	// How much of the fight this hero should take on when someone else is being played.
 	bool ShouldAssist(const ARBCharacter* Foe) const;
 	void FaceAim();
+	// For powers that use the jump button themselves, so the press does not count twice.
+	void ForgetJump() { JumpWanted = 0.f; OffGround = 1.f; }
 	void Say(const FString& Text);
 
 	template <class T> T* Teammate() const;
@@ -88,66 +94,41 @@ private:
 	float ReviveIn = 0.f;
 };
 
-// The heavy. Slams scale with how far she fell; can pick up Latch's line, or a car.
+// Bulk, the strong one. Slams scale with how far he fell. He pitches cars like baseballs or spins round and lets them go, tears up
+// the street when there is nothing else to throw, and charges through what is in his way. Can pick up Gecko's tongue.
 UCLASS()
-class ARBQuarry : public ARBHero
+class ARBBulk : public ARBHero
 {
 	GENERATED_BODY()
 public:
-	ARBQuarry();
+	ARBBulk();
 	void SwingLine(ARBTether* Line);
-	// Drops her out of the sky onto a spot, as a slam.
+	// Drops him out of the sky onto a spot, as a slam.
 	void RideUpdraft(const FVector& Target);
-	// The next landing is a slam, however she got up there.
+	// The next landing is a slam, however he got up there.
 	void BraceToSlam() { bSlamming = true; }
+	virtual void Tick(float DeltaSeconds) override;
+	virtual bool StandsFirm() const override { return !IsOut(); }
 protected:
+	virtual float Wallop() const override { return RB::BulkWallop; }
+	virtual void UseLoad(const FRBInput& Input) override;
+	virtual bool FindLoad() override;
+	virtual void Companion(float DeltaSeconds) override;
 	virtual void BuildBody() override;
 	virtual bool PunchPressed(const FRBInput& Input) const override { return Input.bPrimaryPressed && !Tether.IsValid(); }
 	virtual void UsePowers(const FRBInput& Input, float DeltaSeconds) override;
 	virtual void PartnerMove() override;
 	virtual void OnHeavyLanding(float FallHeight) override;
 private:
+	void Slam();
+	void Charge(float DeltaSeconds);
 	TWeakObjectPtr<ARBTether> Tether;
+	float Crouched = -1.f; // how long a leap has been building up, or less than 0
+	float ChargeLeft = 0.f;
+	float ChargeIn = 0.f;
+	float NextHit = 0.f;
+	float Blocked = 0.f;
 	bool bSlamming = false;
-};
-
-// The cable runner. Swings from buildings and hooks people and cars.
-UCLASS()
-class ARBLatch : public ARBHero
-{
-	GENERATED_BODY()
-public:
-	ARBLatch();
-	ARBTether* FireLine(AActor* Target);
-protected:
-	virtual void BuildBody() override;
-	virtual void UsePowers(const FRBInput& Input, float DeltaSeconds) override;
-	virtual void PartnerMove() override;
-	virtual void Companion(float DeltaSeconds) override;
-	virtual void OnKnockedOut(AActor* Source) override;
-	virtual bool GoThrough(const ARBPortal* In, const FVector& Exit, double Yaw, const FVector& Velocity) override;
-private:
-	// Finds the best place to swing from: under the crosshair if it will do, otherwise the best corner ahead and above.
-	bool FindHook(const FVector& Ahead, FVector& OutHook) const;
-	void Hang(const FVector& At);
-	void LetGo(bool bJump);
-	void Swing(const FRBInput& Input, float DeltaSeconds);
-	// Hops over something low in the way, such as a hut on a roof, when there is nothing to hook.
-	bool Vault(const FVector& Fore);
-	// Trees, lamp posts and friends do not stop someone flying past at speed.
-	void SlipPastProps();
-	void DrawCable();
-	virtual void Travel(const FRBInput& Input) override { if (!Grip->IsEmpty() || Talent) LetGo(false); }
-
-	UPROPERTY() TObjectPtr<UStaticMeshComponent> Cable;
-	TWeakObjectPtr<ARBTether> Tether;
-	FVector Hook = FVector::ZeroVector;
-	RB::FLine Line;
-	TArray<TWeakObjectPtr<AActor>> Passing;
-	FVector Asked = FVector::ZeroVector; // the speed given to the engine last frame
-	float SearchIn = 0.f;
-	float LineOut = 0.f; // how much of the cable has shot out so far, 0 to 1
-	bool bHooked = false;
 };
 
 // Captain Eagle, the leader. A fair fighter with a star shield that blocks hits, bounces beams and can be thrown or dived with.
@@ -234,7 +215,7 @@ private:
 	float NovaIn = 0.f;
 };
 
-// The weather-caster. Calls lightning, which runs along Latch's cable, and lifts friends and foes on an updraft.
+// The weather-caster. Calls lightning, which runs along Gecko's tongue, and lifts friends and foes on an updraft.
 UCLASS()
 class ARBSquall : public ARBHero
 {

@@ -10,9 +10,11 @@
 #include "GameFramework/SpringArmComponent.h"
 #include "Misc/PackageName.h"
 #include "RBArt.h"
+#include "RBBridge.h"
 #include "RBBuilding.h"
 #include "RBCombat.h"
 #include "RBGameMode.h"
+#include "RBGecko.h"
 #include "RBGrip.h"
 #include "RBIce.h"
 #include "RBNpc.h"
@@ -234,21 +236,24 @@ void ARBHero::Drive(const FRBInput& Input, float DeltaSeconds)
 	{
 		FString Why;
 		if (!Grip->IsEmpty()) Grip->SetDown();
-		else if (!Grip->TakeNearest(&Why) && !Why.IsEmpty()) Say(Why);
+		else if (!Grip->TakeNearest(&Why) && !FindLoad() && !Why.IsEmpty()) Say(Why);
 	}
 	if (!Grip->IsEmpty())
 	{
-		if (Grip->IsHolding() && (Input.bPrimaryPressed || Input.bSecondaryPressed))
-		{
-			FaceAim();
-			if (Grip->HasBat() && Input.bPrimaryPressed) Grip->Swing();
-			else Grip->Throw(AimPoint(6000.f) - GetActorLocation());
-		}
+		UseLoad(Input);
 		return;
 	}
 	if (!Talent) UsePowers(Input, DeltaSeconds);
 	else if (!IsHeld() && StunTime <= 0.f) Talent->Use(Input, { AimDirection(), AimPoint(4500.f) }, DeltaSeconds);
 	if (Input.bPartnerPressed) PartnerMove();
+}
+
+void ARBHero::UseLoad(const FRBInput& Input)
+{
+	if (!Grip->IsHolding() || !(Input.bPrimaryPressed || Input.bSecondaryPressed)) return;
+	FaceAim();
+	if (Grip->HasBat() && Input.bPrimaryPressed) Grip->Swing();
+	else Grip->Throw(AimPoint(6000.f) - GetActorLocation());
 }
 
 void ARBHero::Companion(float DeltaSeconds)
@@ -400,51 +405,67 @@ void ARBHero::Tick(float DeltaSeconds)
 	}
 }
 
-// ---------------------------------------------------------------- Quarry
+// ---------------------------------------------------------------- Bulk
 
-ARBQuarry::ARBQuarry()
+ARBBulk::ARBBulk()
 {
 	Stars = 4;
 	BodyType = ERBBody::Oversize;
-	Title = TEXT("QUARRY");
-	Blurb = TEXT("The higher the drop, the harder the slam");
-	Controls = TEXT("LMB combo | RMB super leap, RMB again in the air to slam | E grab a line and swing it, release to throw | Q ask Latch for a line");
-	MassRatio = 3.f;
+	Title = TEXT("BULK");
+	Blurb = TEXT("The higher the drop, the harder the slam. Throws anything, even the street");
+	Controls = TEXT("LMB combo | RMB super leap, hold it to leap higher, RMB again in the air to slam where you aim | R charge | E or C grab anything, or tear up the street | with something in hand: LMB baseball throw, hold RMB to spin it and let go to launch | Q spin someone on Gecko's tongue");
+	MassRatio = 5.f;
 	RunSpeed = 640.f;
-	Look.Suit = FLinearColor(0.95f, 0.55f, 0.12f);
-	Look.Accent = FLinearColor(0.3f, 0.2f, 0.42f);
-	Look.Skin = FLinearColor(0.62f, 0.58f, 0.66f);
+	Look.Suit = FLinearColor(0.02f, 0.16f, 0.28f);
+	Look.Accent = FLinearColor(0.1f, 0.11f, 0.15f);
+	Look.Skin = FLinearColor(0.85f, 0.3f, 0.06f);
 	Look.Bulk = 1.9f;
 }
 
-void ARBQuarry::BuildBody()
+void ARBBulk::BuildBody()
 {
 	using namespace RBArt;
 	Super::BuildBody();
-	// Hard hat, shoulder boulders and wrecking-ball fists.
-	Part(this, Head, EShape::Sphere, FVector(-2, 0, 18), FVector(80, 82, 54), FLinearColor(1.f, 0.8f, 0.1f));
-	Part(this, Head, EShape::Cylinder, FVector(6, 0, 12), FVector(98, 92, 6), FLinearColor(1.f, 0.8f, 0.1f));
+	// Only seen until his own design is imported: swept blue hair, big fists and glowing cuffs.
+	const FLinearColor Hair(0.02f, 0.08f, 0.3f), Glow(0.05f, 0.85f, 1.f);
+	Part(this, Head, EShape::Sphere, FVector(-8, 0, 20), FVector(78, 80, 50), Hair);
+	Part(this, Head, EShape::Cone, FVector(18, 0, 38), FVector(40, 50, 36), Hair, FRotator(-35, 0, 0));
 	for (USceneComponent* Arm : { ArmL.Get(), ArmR.Get() })
 	{
-		Part(this, Arm, EShape::Cube, FVector(0, 0, 4), FVector(50, 48, 40), Look.Skin, FRotator(15, 30, 10));
-		Part(this, Arm, EShape::Sphere, FVector(0, 0, -50), FVector(62, 62, 62), Look.Accent);
+		Part(this, Arm, EShape::Sphere, FVector(0, 0, -54), FVector(60, 60, 60), Look.Suit);
+		Part(this, Arm, EShape::Cylinder, FVector(0, 0, -30), FVector(64, 64, 20), Look.Accent);
+		Part(this, Arm, EShape::Cube, FVector(30, 0, -30), FVector(8, 24, 8), Glow);
 	}
-	Part(this, Body, EShape::Cube, FVector(26, 0, 84), FVector(16, 50, 34), FLinearColor(0.95f, 0.9f, 0.8f), FRotator(0, 0, 45));
 }
 
-void ARBQuarry::UsePowers(const FRBInput& Input, float DeltaSeconds)
+void ARBBulk::UsePowers(const FRBInput& Input, float DeltaSeconds)
 {
 	const bool bAir = GetCharacterMovement()->IsFalling();
 	if (Input.bSecondaryPressed)
 	{
-		if (!bAir) LaunchCharacter(AimDirection().GetSafeNormal2D() * 700.0 + FVector(0, 0, 2600), true, true);
-		else { bSlamming = true; LaunchCharacter(FVector(GetVelocity().X * 0.5, GetVelocity().Y * 0.5, -4200), true, true); }
+		if (bAir) Slam();
+		else if (CanAct()) Crouched = 0.f;
+	}
+	if (Crouched >= 0.f)
+	{
+		Crouched += DeltaSeconds;
+		if (bAir || !CanAct()) Crouched = -1.f;
+		else if (!Input.bSecondary)
+		{
+			LaunchCharacter(AimDirection().GetSafeNormal2D() * 700.0 + FVector(0, 0, RB::LeapSpeed(Crouched)), true, true);
+			if (ARBWorldFx* Fx = ARBWorldFx::Get(GetWorld()))
+			{
+				Fx->Dust(GetActorLocation() - FVector(0, 0, 70), 150.f);
+				Fx->AddShake(0.15f + 0.25f * RB::LeapCharge(Crouched));
+			}
+			Crouched = -1.f;
+		}
 	}
 	if (Input.bGrabPressed && !Tether.IsValid())
 	{
 		ARBTether* Line = ARBTether::FindNear(GetWorld(), GetActorLocation(), 420.f);
 		if (Line && Line->TakeHold(this)) { Tether = Line; Say(TEXT("Round and round!")); }
-		else Grip->TakeNearest();
+		else if (!Grip->TakeNearest()) FindLoad();
 	}
 	bArmsUp = Tether.IsValid();
 	if (Input.bGrabReleased)
@@ -453,363 +474,143 @@ void ARBQuarry::UsePowers(const FRBInput& Input, float DeltaSeconds)
 		if (Tether.IsValid()) Tether->Release(AimDirection());
 		Tether = nullptr;
 	}
+	if (Input.bCommandPressed && ChargeLeft <= 0.f && ChargeIn <= 0.f && !bAir && CanAct() && !Tether.IsValid())
+	{
+		ChargeLeft = RB::ChargeLasts;
+		ChargeIn = RB::ChargeLasts + RB::ChargeRest;
+		NextHit = Blocked = 0.f;
+		Crouched = -1.f;
+		FaceAim();
+		Say(TEXT("COMING THROUGH!"));
+	}
 }
 
-void ARBQuarry::SwingLine(ARBTether* Line) { Tether = Line; }
-
-void ARBQuarry::PartnerMove()
+// Straight down is quickest, but he drifts towards whatever is being looked at.
+void ARBBulk::Slam()
 {
-	// Latch hooks the nearest foe if there is one, otherwise she offers herself as the payload.
-	ARBLatch* Latch = Teammate<ARBLatch>();
-	if (!Latch || Latch->IsOut() || Tether.IsValid()) return;
-	Latch->SetActorLocation(GetActorLocation() + GetActorRightVector() * 220.0 + FVector(0, 0, 40), false, nullptr, ETeleportType::TeleportPhysics);
-	ARBCharacter* Foe = RBCombat::NearestFoe(this, 1600.f);
-	Latch->FireLine(Foe && Foe->MassRatio < 6.f ? Foe : nullptr);
-	Say(TEXT("Latch: line's yours! (hold E)"));
+	bSlamming = true;
+	const FVector To = AimPoint(6000.f) - GetActorLocation();
+	const double Seconds = FMath::Max(0.12, -To.Z / RB::SlamSpeed);
+	const FVector Drift = To.Z < -150.0 ? FVector(To.X, To.Y, 0) / Seconds : GetVelocity() * FVector(0.5, 0.5, 0);
+	LaunchCharacter(Drift.GetClampedToMaxSize(2400.0) + FVector(0, 0, -RB::SlamSpeed), true, true);
 }
 
-void ARBQuarry::RideUpdraft(const FVector& Target)
+void ARBBulk::Tick(float DeltaSeconds)
+{
+	Super::Tick(DeltaSeconds);
+	ChargeIn -= DeltaSeconds;
+	// Sinks down gathering himself for a big leap. A quick tap does not break his stride.
+	Coil = Crouched >= 0.f ? FMath::Min(1.f, Crouched / 0.25f) : -1.f;
+	if (Crouched > 0.12f) GetCharacterMovement()->MaxWalkSpeed = 0.f;
+	if (ChargeLeft > 0.f) Charge(DeltaSeconds);
+}
+
+// Head down and straight on, through people, cars and walls, steered by looking.
+void ARBBulk::Charge(float DeltaSeconds)
+{
+	UCharacterMovementComponent* Move = GetCharacterMovement();
+	ChargeLeft -= DeltaSeconds;
+	if (!CanAct() || !IsPlayed() || !Grip->IsEmpty()) { ChargeLeft = 0.f; return; }
+	const FVector Now = GetActorForwardVector(), Want = AimDirection().GetSafeNormal2D();
+	const FVector Way = FMath::VInterpNormalRotationTo(Now, Want, DeltaSeconds, 110.f).GetSafeNormal2D();
+	// Stopped dead for a moment, there is something here even he can not get through.
+	Blocked = GetVelocity().Size2D() < 300.0 ? Blocked + DeltaSeconds : 0.f;
+	NextHit -= DeltaSeconds;
+	if (NextHit <= 0.f)
+	{
+		NextHit = 0.12f;
+		RBCombat::Blast(GetWorld(), GetActorLocation() + Way * 120.0 + FVector(0, 0, 45), RB::ChargePower, 190.f, this, Way * 900.0, true, false);
+		if (ARBWorldFx* Fx = ARBWorldFx::Get(GetWorld()))
+		{
+			Fx->Dust(GetActorLocation() - FVector(0, 0, GetSimpleCollisionHalfHeight() - 15.0), 80.f);
+			Fx->AddShake(0.05f);
+		}
+	}
+	if (Blocked > 0.5f) { ChargeLeft = 0.f; return; }
+	SetActorRotation(FRotator(0, Way.Rotation().Yaw, 0));
+	Move->MaxWalkSpeed = RB::ChargeSpeed;
+	Move->Velocity = FVector(Way.X * RB::ChargeSpeed, Way.Y * RB::ChargeSpeed, Move->Velocity.Z);
+}
+
+void ARBBulk::UseLoad(const FRBInput& Input)
+{
+	Crouched = -1.f;
+	if (Grip->IsSpinning())
+	{
+		if (!Input.bSecondary) Grip->Fling(AimPoint(6000.f));
+		return;
+	}
+	// Someone being rescued is not a baseball.
+	const bool bThrowable = Grip->IsHolding() && !Grip->IsCradling();
+	if (bThrowable && Input.bSecondaryPressed) Grip->Spin();
+	else if (bThrowable && Input.bPrimaryPressed && !Grip->HasBat())
+	{
+		FaceAim();
+		Grip->Pitch(AimPoint(6000.f));
+	}
+	else Super::UseLoad(Input);
+}
+
+// Nothing to throw, so he makes something: a slab of whatever he is standing on, as long as it is the ground.
+bool ARBBulk::FindLoad()
+{
+	if (!CanAct() || !Grip->IsEmpty() || GetCharacterMovement()->IsFalling()) return false;
+	const FVector Ahead = GetActorLocation() + GetActorForwardVector() * 170.0;
+	FHitResult Ground;
+	FCollisionQueryParams Params;
+	Params.AddIgnoredActor(this);
+	if (!GetWorld()->LineTraceSingleByObjectType(Ground, Ahead, Ahead - FVector(0, 0, 160), FCollisionObjectQueryParams(ECC_WorldStatic), Params)) return false;
+	if (Ground.ImpactNormal.Z < 0.9 || Cast<ARBBuilding>(Ground.GetActor()) || Cast<ARBBridge>(Ground.GetActor())) return false;
+	const FVector At = Ground.ImpactPoint;
+	ARBProp* Slab = GetWorld()->SpawnActor<ARBProp>(At - FVector(0, 0, 50), FRotator(0, GetActorRotation().Yaw, 0));
+	if (!Slab) return false;
+	// Pavements stand a step above the road and are paler.
+	Slab->Assemble(ERBProp::Slab, At.Z > 6.0 ? FLinearColor(0.62f, 0.57f, 0.5f) : FLinearColor(0.12f, 0.125f, 0.16f));
+	if (!Grip->Take(Slab)) { Slab->Destroy(); return false; }
+	if (ARBWorldFx* Fx = ARBWorldFx::Get(GetWorld()))
+	{
+		Fx->Crater(At, 240.f, 280.f);
+		Fx->AddShake(0.3f);
+	}
+	Say(TEXT("This'll do!"));
+	return true;
+}
+
+void ARBBulk::Companion(float DeltaSeconds)
+{
+	Crouched = -1.f;
+	// Someone else was picked in the middle of a spin.
+	if (Grip->IsSpinning()) { Grip->Fling(GetActorLocation() + GetActorForwardVector() * 2500.0); return; }
+	Super::Companion(DeltaSeconds);
+}
+
+void ARBBulk::SwingLine(ARBTether* Line) { Tether = Line; }
+
+void ARBBulk::PartnerMove()
+{
+	// Gecko catches the nearest foe if there is one, otherwise he offers himself as the payload.
+	ARBGecko* Gecko = Teammate<ARBGecko>();
+	if (!Gecko || Gecko->IsOut() || Tether.IsValid()) return;
+	Gecko->SetActorLocation(GetActorLocation() + GetActorRightVector() * 220.0 + FVector(0, 0, 40), false, nullptr, ETeleportType::TeleportPhysics);
+	ARBCharacter* Foe = RBCombat::NearestFoe(this, 1600.f);
+	Gecko->FireLine(Foe && Foe->MassRatio < 6.f ? Foe : nullptr);
+	Say(TEXT("Gecko: grab my tongue! (hold E)"));
+}
+
+void ARBBulk::RideUpdraft(const FVector& Target)
 {
 	SetActorLocation(Target + FVector(0, 0, 2400), false, nullptr, ETeleportType::TeleportPhysics);
 	bSlamming = true;
 	LaunchCharacter(FVector(0, 0, -1500), true, true);
 }
 
-void ARBQuarry::OnHeavyLanding(float FallHeight)
+void ARBBulk::OnHeavyLanding(float FallHeight)
 {
 	if (!bSlamming && FallHeight < 500.f) return;
-	const RB::FSlam Slam = RB::SlamFromFall(bSlamming ? 100.f : 46.f, MassRatio, FallHeight);
+	const RB::FSlam Quake = RB::SlamFromFall(bSlamming ? RB::SlamPower : RB::DropPower, MassRatio, FallHeight);
 	bSlamming = false;
-	RBCombat::Blast(GetWorld(), GetActorLocation() - FVector(0, 0, 80), Slam.Power, Slam.Radius, this);
-	Say(FString::Printf(TEXT("KRA-DOOM x%.1f"), Slam.Multiplier));
-}
-
-// ---------------------------------------------------------------- Latch
-
-ARBLatch::ARBLatch()
-{
-	Stars = 2;
-	BodyType = ERBBody::Small;
-	Title = TEXT("LATCH");
-	Blurb = TEXT("Hook anything, swing from everything");
-	Controls = TEXT("LMB combo | hold RMB to swing, let go to fly, hold again to catch the next one | Space jump off higher | E hook a person or car | Q have Quarry spin you, Space to let go");
-	RunSpeed = 900.f;
-	Look.Suit = FLinearColor(0.08f, 0.5f, 0.45f);
-	Look.Accent = FLinearColor(0.95f, 0.92f, 0.3f);
-	Look.Skin = FLinearColor(0.5f, 0.3f, 0.18f);
-	Look.Bulk = 0.9f;
-}
-
-void ARBLatch::BuildBody()
-{
-	using namespace RBArt;
-	Super::BuildBody();
-	// Courier cap worn backwards, goggles, and a cable drum on her back.
-	Part(this, Head, EShape::Sphere, FVector(-6, 0, 14), FVector(74, 78, 56), Look.Accent);
-	Part(this, Head, EShape::Cylinder, FVector(-40, 0, 14), FVector(44, 48, 5), Look.Accent);
-	Part(this, Head, EShape::Cube, FVector(30, 0, 17), FVector(12, 60, 16), FLinearColor(0.12f, 0.14f, 0.2f));
-	Part(this, Body, EShape::Cylinder, FVector(-34, 0, 84), FVector(58, 58, 24), FLinearColor(0.2f, 0.22f, 0.28f), FRotator(0, 0, 90));
-	Part(this, Body, EShape::Cylinder, FVector(-34, 0, 84), FVector(36, 36, 34), FLinearColor(0.1f, 0.95f, 0.75f), FRotator(0, 0, 90));
-	Cable = Part(this, Body, EShape::Cylinder, FVector::ZeroVector, FVector(1.0), FLinearColor(0.1f, 0.95f, 0.75f));
-	Cable->SetVisibility(false);
-}
-
-ARBTether* ARBLatch::FireLine(AActor* Target)
-{
-	if (Tether.IsValid()) Tether->Cut();
-	LetGo(false);
-	ARBTether* Made = GetWorld()->SpawnActor<ARBTether>(GetActorLocation(), FRotator::ZeroRotator);
-	Made->Connect(this, Target);
-	Tether = Made;
-	Swipe();
-	return Made;
-}
-
-void ARBLatch::UsePowers(const FRBInput& Input, float DeltaSeconds)
-{
-	if (IsHeld())
-	{
-		LetGo(false);
-		Cable->SetVisibility(false);
-		// Being spun by Quarry: choose the moment to let go.
-		if (Input.bJumpPressed && Tether.IsValid()) { Tether->Release(AimDirection()); Tether = nullptr; }
-		return;
-	}
-	if (Input.bGrabPressed && !bHooked)
-	{
-		FHitResult Hit;
-		AimPoint(3200.f, &Hit);
-		AActor* Target = Hit.GetActor();
-		if (Cast<ARBCharacter>(Target) || Cast<ARBVehicle>(Target)) FireLine(Target);
-		else Say(TEXT("Nothing to hook"));
-	}
-	Swing(Input, DeltaSeconds);
-	Cable->SetVisibility(bHooked);
-}
-
-bool ARBLatch::FindHook(const FVector& Ahead, FVector& OutHook) const
-{
-	auto Plain = [](const FVector& V) { return RB::FVec3{ V.X, V.Y, V.Z }; };
-	const FVector From = GetActorLocation() + FVector(0, 0, 60), Aim = AimDirection();
-	const RB::FVec3 Way = Plain(Ahead), View = Plain(Aim);
-	double Best = 0.0;
-	auto Try = [&](const FVector& Dir)
-	{
-		FHitResult Hit;
-		FCollisionQueryParams Params;
-		Params.AddIgnoredActor(this);
-		if (!GetWorld()->LineTraceSingleByObjectType(Hit, From, From + Dir * RB::FLine::Longest, FCollisionObjectQueryParams(ECC_WorldStatic), Params)) return;
-		const double Score = RB::HookScore(Plain(FVector(Hit.ImpactPoint) - From), Way, View);
-		if (Score > Best) { Best = Score; OutHook = Hit.ImpactPoint; }
-	};
-	Try(Aim);
-	// The steepest one is for someone standing right up against a wall.
-	for (const double Climb : { 22.0, 34.0, 46.0, 58.0, 70.0, 86.0 })
-	{
-		for (const double Side : { 0.0, 14.0, -14.0, 28.0, -28.0, 45.0, -45.0, 65.0, -65.0 }) Try(FRotator(Climb, Ahead.Rotation().Yaw + Side, 0).Vector());
-	}
-	return Best > 0.0;
-}
-
-void ARBLatch::Hang(const FVector& At)
-{
-	UCharacterMovementComponent* Move = GetCharacterMovement();
-	Hook = At;
-	bHooked = true;
-	LineOut = 0.f;
-	double Ground = At.Z - RB::FLine::Longest;
-	FHitResult Floor;
-	FCollisionQueryParams Params;
-	Params.AddIgnoredActor(this);
-	const FVector Under = (GetActorLocation() + At) * 0.5;
-	if (GetWorld()->LineTraceSingleByObjectType(Floor, Under, Under - FVector(0, 0, 6000), FCollisionObjectQueryParams(ECC_WorldStatic), Params)) Ground = Floor.ImpactPoint.Z;
-
-	// Someone standing still gets a running start, so a swing from the pavement goes somewhere.
-	FVector Start = Move->Velocity;
-	const FVector Ahead = AimDirection().GetSafeNormal2D();
-	if (!Move->IsFalling()) { SetActorLocation(GetActorLocation() + FVector(0, 0, 25), true); Start.Z = 480.0; }
-	if (Start.Dot(Ahead) < 650.0) Start += Ahead * (650.0 - Start.Dot(Ahead));
-
-	// Hooks on a wall beside the street pull towards the middle of it, or every swing would end against the wall.
-	const FVector To = At - GetActorLocation(), Aside(-Ahead.Y, Ahead.X, 0);
-	const FVector Pivot = At - Aside * (To.Dot(Aside) * 0.6);
-	const FVector Here = GetActorLocation();
-	Line.Attach({ Pivot.X, Pivot.Y, Pivot.Z }, { Here.X, Here.Y, Here.Z }, { Start.X, Start.Y, Start.Z }, Ground);
-	Move->SetMovementMode(MOVE_Falling);
-	Move->GravityScale = 0.f;
-	Move->AirControl = 0.f;
-	Asked = FVector(Line.Velocity.X, Line.Velocity.Y, Line.Velocity.Z);
-	Move->Velocity = Asked;
-}
-
-void ARBLatch::LetGo(bool bJump)
-{
-	if (!bHooked) return;
-	bHooked = false;
-	UCharacterMovementComponent* Move = GetCharacterMovement();
-	const ARBCharacter* Usual = GetClass()->GetDefaultObject<ARBCharacter>();
-	Move->GravityScale = Usual->GetCharacterMovement()->GravityScale;
-	Move->AirControl = Usual->GetCharacterMovement()->AirControl;
-	if (IsHeld()) return;
-	// No higher than a little above the hook, where the next one can still be found.
-	const double Rise = FMath::Max(bJump ? 450.0 : 250.0, Hook.Z - GetActorLocation().Z + (bJump ? 500.0 : 250.0));
-	const RB::FVec3 V = RB::FLine::Level(Line.Release(bJump), Rise, FMath::Abs(Move->GetGravityZ()));
-	// At the top of a short, fast swing the line can already be pulling back. Carry on the way they were really going.
-	const FVector Real = Move->Velocity;
-	const bool bBack = Real.X * V.X + Real.Y * V.Y < 0.0;
-	Move->Velocity = FVector(bBack ? Real.X : V.X, bBack ? Real.Y : V.Y, V.Z);
-}
-
-void ARBLatch::Swing(const FRBInput& Input, float DeltaSeconds)
-{
-	UCharacterMovementComponent* Move = GetCharacterMovement();
-	SearchIn -= DeltaSeconds;
-	SlipPastProps();
-	const FRotator Yaw(0, GetControlRotation().Yaw, 0);
-	const FVector Fore = FRotationMatrix(Yaw).GetUnitAxis(EAxis::X), Side = FRotationMatrix(Yaw).GetUnitAxis(EAxis::Y);
-	if (bHooked && (!Input.bSecondary || Input.bJumpPressed || !CanAct())) { LetGo(Input.bJumpPressed); SearchIn = Input.bJumpPressed ? 0.25f : 0.f; }
-	if (!bHooked)
-	{
-		// Above the rooftops there is nothing to catch, so holding on drops them back between the buildings sooner.
-		if (Input.bSecondary && CanAct() && Move->IsFalling() && Move->Velocity.Z < 0.0 && Move->Velocity.Z > -2200.0) Move->Velocity.Z -= 1400.0 * DeltaSeconds;
-		// Held down, it keeps looking, so the next building is caught the moment it comes into reach.
-		if (!Input.bSecondary || SearchIn > 0.f || !CanAct()) return;
-		FVector At;
-		if (FindHook(Fore, At)) Hang(At);
-		else
-		{
-			SearchIn = 0.08f;
-			if (Input.Move.Y > 0.3 && Vault(Fore)) return;
-			if (Input.bSecondaryPressed) Say(TEXT("Nothing high enough to swing from"));
-			return;
-		}
-	}
-	// If something was in the way last frame, carry on with the speed that is left.
-	const FVector Now = Move->Velocity;
-	if (FVector::Dist(Now, Asked) > 120.0) Line.Velocity = { Now.X, Now.Y, Now.Z };
-	const FVector Push = (Fore * FMath::Max(0.35, Input.Move.Y) + Side * Input.Move.X * 0.8).GetClampedToMaxSize(1.0);
-	const FVector Here = GetActorLocation();
-	// Held back by a wall or the street, the line must not reel in without them, or it would yank them along to catch up.
-	Line.Length = FMath::Max(Line.Length, FVector::Dist(Here, FVector(Line.Pivot.X, Line.Pivot.Y, Line.Pivot.Z)));
-	// After a stutter, swing on as if it had been an ordinary frame, or the line would haul them back.
-	const float Beat = FMath::Clamp(DeltaSeconds, 0.001f, 0.04f);
-	const RB::FVec3 Next = Line.Step({ Here.X, Here.Y, Here.Z }, { Push.X, Push.Y, 0 }, Beat);
-	Asked = ((FVector(Next.X, Next.Y, Next.Z) - Here) / Beat).GetClampedToMaxSize(RB::FLine::TopSpeed);
-	// Skim along the street and run up walls, instead of stopping dead against them.
-	FHitResult Block;
-	FCollisionQueryParams Params;
-	Params.AddIgnoredActor(this);
-	const FCollisionObjectQueryParams Solid(ECC_WorldStatic);
-	// Slimmer than the body, or pressed against a wall the sweep would start inside it and see nothing.
-	const float Slim = GetCapsuleComponent()->GetScaledCapsuleRadius() * 0.8f;
-	auto Meets = [&](const FVector& Way) { return GetWorld()->SweepSingleByObjectType(Block, Here, Here + Way, FQuat::Identity, Solid, FCollisionShape::MakeSphere(Slim), Params) && !Block.bStartPenetrating; };
-	// Going straight up a wall no longer runs into it, so also feel for one just ahead.
-	bool bMet = Meets(Asked * 0.12);
-	if (!bMet && Meets(Fore * 90.0) && FMath::Abs(Block.ImpactNormal.Z) < 0.5) { bMet = true; Asked += Fore * FMath::Max(0.0, 120.0 - Asked.Dot(Fore)); }
-	if (bMet)
-	{
-		const double Into = -Asked.Dot(Block.ImpactNormal);
-		if (Into > 0.0)
-		{
-			const bool bWall = FMath::Abs(Block.ImpactNormal.Z) < 0.5;
-			const FVector Along = Asked + Block.ImpactNormal * Into + (bWall ? FVector(0, 0, Into * 0.7) : FVector::ZeroVector);
-			// Never faster than before, or a glance off a ledge could turn a climb into a shot backwards.
-			const double Before = Asked.Size2D();
-			Asked = (Along * 1.1).GetClampedToMaxSize(Asked.Size());
-			// Enough to get up a wall, not enough to be fired over the rooftops.
-			if (bWall) Asked.Z = FMath::Min(Asked.Z, 1400.0);
-			if (bWall && -Fore.Dot(Block.ImpactNormal) > 0.6)
-			{
-				// Facing the wall, keep climbing for as long as the line is held, so there is always a way over it.
-				Asked.Z = FMath::Max(Asked.Z, 1200.0);
-				// Still some way off, close in on it smoothly.
-				const FVector In = -Block.ImpactNormal.GetSafeNormal2D();
-				const double Gap = Block.Distance;
-				Asked += In * FMath::Min(Into, Gap * 6.0);
-				// Only up against the wall can it be told whether it ends here. Look straight at it, so a corner is not taken for the top.
-				const bool bClose = Gap < 150.0;
-				FHitResult Edge;
-				const FVector Over = Here + FVector(0, 0, 170);
-				const bool bTop = bClose && !GetWorld()->SweepSingleByObjectType(Edge, Over, Over + In * (Gap + 260.0), FQuat::Identity, Solid, FCollisionShape::MakeSphere(Slim), Params);
-				if (bTop || (bClose && Here.Z > Line.Pivot.Z - 260.0))
-				{
-					// Over the edge of the roof, or as high as this hook goes: hop off, and catch the next one from up there.
-					LetGo(false);
-					Move->Velocity = Fore * (bTop ? FMath::Clamp(Before, 750.0, 1800.0) : 150.0) + FVector(0, 0, bTop ? 900.0 : 1250.0);
-					SearchIn = bTop ? 0.45f : 0.12f;
-					return;
-				}
-			}
-			Line.Velocity = { Asked.X, Asked.Y, Asked.Z };
-		}
-	}
-	Move->Velocity = Asked;
-	SetActorRotation(FMath::RInterpTo(GetActorRotation(), FRotator(0, Asked.Rotation().Yaw, 0), DeltaSeconds, 9.f));
-	// Past the top of the arc there is nothing left to gain, so the line lets go by itself.
-	const FVector FromPivot = Here - FVector(Line.Pivot.X, Line.Pivot.Y, Line.Pivot.Z);
-	const double Past = FromPivot.Dot(Fore);
-	// Well up the far side is far enough too: from there the line would only pull them back.
-	const bool bSpent = Asked.Z > 0.0 && FromPivot.Z > -0.6 * FromPivot.Size();
-	if (Past > 0.0 && (FromPivot.Z > -150.0 || bSpent)) { LetGo(false); SearchIn = 0.3f; return; }
-	LineOut = FMath::Min(1.f, LineOut + DeltaSeconds / 0.09f);
-	DrawCable();
-}
-
-bool ARBLatch::Vault(const FVector& Fore)
-{
-	UCharacterMovementComponent* Move = GetCharacterMovement();
-	const FVector Here = GetActorLocation();
-	const FCollisionShape Ball = FCollisionShape::MakeSphere(GetCapsuleComponent()->GetScaledCapsuleRadius() * 0.8f);
-	const FCollisionObjectQueryParams Solid(ECC_WorldStatic);
-	FCollisionQueryParams Params;
-	Params.AddIgnoredActor(this);
-	auto Meets = [&](FHitResult& Hit, const FVector& From, const FVector& To) { return GetWorld()->SweepSingleByObjectType(Hit, From, To, FQuat::Identity, Solid, Ball, Params); };
-	FHitResult Wall;
-	if (!Meets(Wall, Here, Here + Fore * 80.0) || Wall.bStartPenetrating || FMath::Abs(Wall.ImpactNormal.Z) > 0.5) return false;
-	const FVector In = -Wall.ImpactNormal.GetSafeNormal2D();
-	if (Fore.Dot(In) < 0.4) return false;
-	for (double Up = 20.0; Up <= 420.0; Up += 40.0)
-	{
-		FHitResult Hit;
-		const FVector Over = Here + FVector(0, 0, Up);
-		if (Meets(Hit, Here, Over)) return false; // a ceiling
-		if (Meets(Hit, Over, Over + In * (Wall.Distance + 120.0))) continue;
-		// Just enough to bring the feet over the top.
-		const double Needed = FMath::Sqrt(2.0 * FMath::Abs(Move->GetGravityZ()) * (Up + 90.0));
-		Move->SetMovementMode(MOVE_Falling);
-		Move->Velocity = In * 550.0 + FVector(0, 0, FMath::Max(Move->Velocity.Z, Needed));
-		return true;
-	}
-	return false;
-}
-
-void ARBLatch::SlipPastProps()
-{
-	UCapsuleComponent* Hull = GetCapsuleComponent();
-	const UCharacterMovementComponent* Move = GetCharacterMovement();
-	const FVector Here = GetActorLocation();
-	for (int32 I = Passing.Num() - 1; I >= 0; --I)
-	{
-		AActor* Prop = Passing[I].Get();
-		// Solid again once they are clear of it.
-		if (Prop && (Move->IsFalling() || FVector::Dist2D(Prop->GetActorLocation(), Here) < 260.0)) continue;
-		if (Prop) Hull->IgnoreActorWhenMoving(Prop, false);
-		Passing.RemoveAt(I);
-	}
-	if (!Move->IsFalling() || Move->Velocity.Size() < 900.0) return;
-	TArray<FHitResult> Hits;
-	FCollisionQueryParams Params;
-	Params.AddIgnoredActor(this);
-	FCollisionObjectQueryParams Kinds(ECC_WorldDynamic);
-	Kinds.AddObjectTypesToQuery(ECC_PhysicsBody);
-	Kinds.AddObjectTypesToQuery(ECC_Pawn);
-	GetWorld()->SweepMultiByObjectType(Hits, Here, Here + Move->Velocity * 0.15, FQuat::Identity, Kinds, FCollisionShape::MakeSphere(100.f), Params);
-	for (const FHitResult& Hit : Hits)
-	{
-		AActor* Prop = Hit.GetActor();
-		const ARBCharacter* Who = Cast<ARBCharacter>(Prop);
-		// Foes, cars and buildings still get in the way.
-		if (!(Cast<ARBProp>(Prop) || (Who && !IsFoe(Who))) || Passing.Contains(Prop)) continue;
-		Hull->IgnoreActorWhenMoving(Prop, true);
-		Passing.Add(Prop);
-	}
-}
-
-void ARBLatch::DrawCable()
-{
-	FVector Hand, Along;
-	GetFist(Hand, Along);
-	const FVector End = Hand + (Hook - Hand) * LineOut;
-	Cable->SetWorldTransform(FTransform(FRotationMatrix::MakeFromZ(Hook - Hand).Rotator(), (End + Hand) * 0.5, FVector(0.06, 0.06, FVector::Dist(End, Hand) / 100.0)));
-}
-
-void ARBLatch::Companion(float DeltaSeconds)
-{
-	LetGo(false);
-	Cable->SetVisibility(false);
-	Super::Companion(DeltaSeconds);
-}
-
-void ARBLatch::OnKnockedOut(AActor* Source)
-{
-	LetGo(false);
-	Super::OnKnockedOut(Source);
-}
-
-bool ARBLatch::GoThrough(const ARBPortal* In, const FVector& Exit, double Yaw, const FVector& Velocity)
-{
-	LetGo(false);
-	return Super::GoThrough(In, Exit, Yaw, Velocity);
-}
-
-void ARBLatch::PartnerMove()
-{
-	ARBQuarry* Quarry = Teammate<ARBQuarry>();
-	if (!Quarry || Quarry->IsOut() || IsHeld()) return;
-	Quarry->SetActorLocation(GetActorLocation() - GetActorRightVector() * 240.0 + FVector(0, 0, 40), false, nullptr, ETeleportType::TeleportPhysics);
-	ARBTether* Rope = FireLine(nullptr);
-	if (Rope->TakeHold(Quarry)) Quarry->SwingLine(Rope);
-	Say(TEXT("Quarry: hang on! (Space to let go)"));
+	RBCombat::Blast(GetWorld(), GetActorLocation() - FVector(0, 0, 80), Quake.Power, Quake.Radius, this);
+	Say(FString::Printf(TEXT("KRA-DOOM x%.1f"), Quake.Multiplier));
 }
 
 // ---------------------------------------------------------------- Captain Eagle (Hero1)
@@ -1320,7 +1121,7 @@ ARBSquall::ARBSquall()
 	BodyType = ERBBody::Slim;
 	Title = TEXT("SQUALL");
 	Blurb = TEXT("What goes up comes down harder");
-	Controls = TEXT("LMB combo | RMB call lightning (hit a cable to shock whoever is hooked) | E updraft | Q lift Quarry sky-high for a slam");
+	Controls = TEXT("LMB combo | RMB call lightning (hit a cable to shock whoever is hooked) | E updraft | Q lift Bulk sky-high for a slam");
 	MassRatio = 1.1f;
 	Look.Suit = FLinearColor(0.98f, 0.8f, 0.12f);
 	Look.Accent = FLinearColor(0.16f, 0.3f, 0.62f);
@@ -1357,7 +1158,7 @@ void ARBSquall::CallLightning(const FVector& At)
 	}
 	RBCombat::Blast(GetWorld(), At, 130.f, 280.f, this);
 
-	// A cable carries the charge to whoever is hooked, and cracks open heavy shells.
+	// Gecko's tongue carries the charge to whoever is hooked, and cracks open heavy shells.
 	if (const ARBTether* Line = ARBTether::FindNear(GetWorld(), At, 350.f))
 	{
 		ARBCharacter* Hooked = Cast<ARBCharacter>(Line->GetTarget());
@@ -1404,10 +1205,10 @@ void ARBSquall::UsePowers(const FRBInput& Input, float DeltaSeconds)
 
 void ARBSquall::PartnerMove()
 {
-	ARBQuarry* Quarry = Teammate<ARBQuarry>();
-	if (!Quarry || Quarry->IsOut() || Quarry->IsHeld()) return;
-	Quarry->RideUpdraft(AimPoint(2500.f));
-	Say(TEXT("Quarry: up, up, and... down!"));
+	ARBBulk* Bulk = Teammate<ARBBulk>();
+	if (!Bulk || Bulk->IsOut() || Bulk->IsHeld()) return;
+	Bulk->RideUpdraft(AimPoint(2500.f));
+	Say(TEXT("Bulk: up, up, and... down!"));
 }
 
 // ---------------------------------------------------------------- Knox
@@ -1418,7 +1219,7 @@ ARBKnox::ARBKnox()
 	BodyType = ERBBody::Slim;
 	Title = TEXT("KNOX");
 	Blurb = TEXT("Every wall is a door");
-	Controls = TEXT("LMB blue portal | RMB orange portal | hold E portal shield, shots come out of the orange one | R combo | Ctrl close both | Q drop Quarry on your aim");
+	Controls = TEXT("LMB blue portal | RMB orange portal | hold E portal shield, shots come out of the orange one | R combo | Ctrl close both | Q drop Bulk on your aim");
 	Look.Suit = FLinearColor(0.24f, 0.14f, 0.5f);
 	Look.Accent = FLinearColor(0.1f, 0.6f, 1.f);
 	Look.Skin = FLinearColor(0.5f, 0.33f, 0.22f);
@@ -1532,19 +1333,19 @@ void ARBKnox::Companion(float DeltaSeconds)
 
 void ARBKnox::PartnerMove()
 {
-	ARBQuarry* Quarry = Teammate<ARBQuarry>();
-	if (!Quarry || Quarry->IsOut() || Quarry->IsHeld()) return;
+	ARBBulk* Bulk = Teammate<ARBBulk>();
+	if (!Bulk || Bulk->IsOut() || Bulk->IsHeld()) return;
 	const FCollisionObjectQueryParams Solid(ECC_WorldStatic);
 	FHitResult Ground;
-	const FVector Feet = Quarry->GetActorLocation();
-	if (!GetWorld()->LineTraceSingleByObjectType(Ground, Feet, Feet - FVector(0, 0, 400), Solid, FCollisionQueryParams())) { Say(TEXT("Quarry's not on the ground")); return; }
-	// Blue opens under Quarry's feet, orange in the sky over the target.
+	const FVector Feet = Bulk->GetActorLocation();
+	if (!GetWorld()->LineTraceSingleByObjectType(Ground, Feet, Feet - FVector(0, 0, 400), Solid, FCollisionQueryParams())) { Say(TEXT("Bulk's not on the ground")); return; }
+	// Blue opens under Bulk's feet, orange in the sky over the target.
 	const FVector Target = AimPoint(4500.f);
 	LowerShield();
 	OpenAt(1, Target + FVector(0, 0, 2600), FVector(0, 0, -1), false);
 	OpenAt(0, FVector(Ground.ImpactPoint) + FVector(0, 0, 3), FVector::UpVector, true);
-	Quarry->BraceToSlam();
-	Say(TEXT("Quarry: mind the gap!"));
+	Bulk->BraceToSlam();
+	Say(TEXT("Bulk: mind the gap!"));
 }
 
 // ---------------------------------------------------------------- One power each

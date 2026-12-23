@@ -10,7 +10,7 @@ class ARBNpc;
 class ARBPlayerController;
 class UCameraComponent;
 
-// Plays the game by itself: a combo, blocks and parries, a gang fight, a run of swings, then the police following orders. Only spawned with -Reel.
+// Plays the game by itself: a combo, blocks and parries, a gang fight, a run of swings, Gecko on a wall and striking with his tongue, the police following orders, then Bulk's throws, charge and slam. Only spawned with -Reel.
 // It presses the same buttons a player would, so it films and checks the real thing. Closes the game when it is done.
 UCLASS()
 class ARBReel : public AActor
@@ -29,6 +29,9 @@ private:
 	FRBInput Script(float DeltaSeconds);
 	FRBInput AutoFight(float DeltaSeconds);
 	FRBInput AutoSwing(float DeltaSeconds);
+	// Gecko jumps at a wall, crawls up and along it, strikes from there, flings someone, blends in and leaps off.
+	FRBInput Climb(float DeltaSeconds);
+	FRBInput Strongman(float DeltaSeconds);
 	// Captain Eagle sends the police to attack, then hold a point, then rallies them, and throws and dives with his shield.
 	FRBInput Lead(float DeltaSeconds);
 	void LogSquad(const TCHAR* When) const;
@@ -54,5 +57,8 @@ private:
 	int32 Blows = 0;
 	int32 Hooks = 0;
 	double TopSpeed = 0.0;
+	double Crawled = 0.0, Highest = 0.0;
+	FVector WallWay = FVector::RightVector; // from the stage to the wall he climbs
+	bool bFlung = false, bHid = false;
 	bool bHung = false;
 };

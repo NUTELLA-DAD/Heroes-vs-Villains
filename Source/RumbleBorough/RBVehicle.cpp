@@ -214,6 +214,13 @@ void ARBVehicle::AddCold(float Amount)
 
 void ARBVehicle::RunDown(ARBCharacter* Victim)
 {
+	if (Victim->StandsFirm())
+	{
+		// The car comes off worse.
+		if (ARBWorldFx* Fx = ARBWorldFx::Get(GetWorld())) { Fx->Smack(Victim->GetActorLocation() + FVector(0, 0, 60), RB::EHit::Heavy, Victim, nullptr, "CRUNCH!"); Fx->AddShake(0.4f); }
+		KnockLoose(GetActorForwardVector() * (Pace * -1.4) + FVector(0, 0, 380));
+		return;
+	}
 	Victim->TakeHit(16.f, GetActorForwardVector() * (Pace * 0.9) + FVector(0, 0, 420), nullptr);
 	if (ARBWorldFx* Fx = ARBWorldFx::Get(GetWorld())) Fx->Smack(Victim->GetActorLocation() + FVector(0, 0, 60), RB::EHit::Heavy, nullptr, Victim, "WHAM!");
 }

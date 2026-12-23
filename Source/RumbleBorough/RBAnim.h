@@ -37,7 +37,7 @@ public:
 	// InClips is indexed by RB::EMove; missing clips are null.
 	void Wear(const TArray<UAnimSequence*>& InClips, float WalkCycle, float RunCycle);
 	void Ask(RB::EMove Move, float Speed, RB::EMove Arms) { Wanted = Move; WantedSpeed = Speed; WantedArms = Arms; }
-	void Restart(RB::EMove Move) { Mix.Restart(Move); }
+	void Restart(RB::EMove Move, float At = 0.f) { Mix.Restart(Move, At); }
 	bool Has(RB::EMove Move) const { return Mix.Length[static_cast<int32>(Move)] > 0.f; }
 
 	virtual void NativeUpdateAnimation(float DeltaSeconds) override;

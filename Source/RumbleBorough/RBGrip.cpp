@@ -7,6 +7,7 @@
 #include "RBCharacter.h"
 #include "RBCombat.h"
 #include "RBProp.h"
+#include "RBVehicle.h"
 #include "RBWorldFx.h"
 
 URBGrip::URBGrip()
@@ -48,6 +49,9 @@ bool URBGrip::TakeNearest(FString* OutWhy)
 		AActor* Found = Overlap.GetActor();
 		const IRBLiftable* Item = Cast<IRBLiftable>(Found);
 		if (!Item || !Item->CanBeLifted()) continue;
+		// Friends are not for throwing, but civilians may need carrying.
+		const ARBCharacter* Person = Cast<ARBCharacter>(Found);
+		if (Person && Person->Team != ERBTeam::Civilian && !Who->IsFoe(Person)) continue;
 		if (!RB::CanLift(Who->Strength(), Item->LoadWeight())) { bTooHeavy = true; continue; }
 		const FVector To = Found->GetActorLocation() - Who->GetActorLocation();
 		// Prefer what is straight ahead over what is merely close.
@@ -87,6 +91,66 @@ void URBGrip::Throw(const FVector& Direction)
 	Aim = Direction.GetSafeNormal();
 	Struck.Empty();
 	Carry.Throw();
+}
+
+void URBGrip::Pitch(const FVector& At)
+{
+	if (!Carry.IsHolding() || !Thing.IsValid()) return;
+	Target = At;
+	Aim = (At - Me()->GetActorLocation()).GetSafeNormal();
+	From = Thing->GetActorTransform();
+	Closing = 0.f;
+	Carry.Pitch();
+}
+
+void URBGrip::Spin()
+{
+	if (!Carry.IsHolding() || !Thing.IsValid()) return;
+	Struck.Empty();
+	Round = RB::FWhirl();
+	From = Thing->GetActorTransform();
+	Closing = 0.f;
+	Carry.Spin();
+}
+
+void URBGrip::Fling(const FVector& At)
+{
+	if (!IsSpinning()) return;
+	Target = At;
+	Boost = Round.Boost();
+	// Quick enough that it never feels late, however early it is let go.
+	Round.Omega = FMath::Max(Round.Omega, 11.f);
+	Carry.Fling();
+}
+
+FVector URBGrip::ThrowAt(const FVector& At, float InBoost) const
+{
+	const float Speed = RB::ThrowSpeed(Me()->Strength(), Load()->LoadWeight()) * InBoost;
+	const FVector To = At - Thing->GetActorLocation();
+	const float Gravity = FMath::Abs(GetWorld()->GetGravityZ()) * (Load()->LoadKind() == RB::ELoad::Person ? 2.f : 1.f);
+	return To.GetSafeNormal() * Speed + FVector(0, 0, RB::Loft(static_cast<float>(To.Size2D()), Speed, Gravity));
+}
+
+// Turns the whole body, and lets go a quarter turn before facing the target, because that is the way the load is moving.
+void URBGrip::Whirl(float DeltaSeconds)
+{
+	ARBCharacter* Who = Me();
+	const float Turn = Round.Step(DeltaSeconds);
+	const double Yaw = Who->GetActorRotation().Yaw, Goal = (Target - Who->GetActorLocation()).Rotation().Yaw - 90.0;
+	if (Carry.Step == RB::ECarryStep::Flinging && RB::FWhirl::Passes(static_cast<float>(FMath::DegreesToRadians(Yaw)), Turn, static_cast<float>(FMath::DegreesToRadians(Goal))))
+	{
+		Who->SetActorRotation(FRotator(0, Goal, 0));
+		Thing->SetActorLocationAndRotation(InHand().GetLocation(), InHand().GetRotation(), false, nullptr, ETeleportType::TeleportPhysics);
+		if (ARBWorldFx* Fx = ARBWorldFx::Get(GetWorld())) Fx->Popup(FString::Printf(TEXT("SPIN THROW x%.1f"), Boost), Who->GetActorLocation() + FVector(0, 0, 170), FLinearColor(1.f, 0.85f, 0.2f));
+		LetGo(ThrowAt(Target, Boost));
+		Thing = nullptr;
+		Carry.Open();
+		return;
+	}
+	Who->SetActorRotation(FRotator(0, Yaw + FMath::RadiansToDegrees(Turn), 0));
+	if (!Round.IsNewTurn(Turn)) return;
+	Struck.Empty();
+	if (ARBWorldFx* Fx = ARBWorldFx::Get(GetWorld())) Fx->Dust(Who->GetActorLocation() - FVector(0, 0, Who->GetSimpleCollisionHalfHeight() - 15.0), 70.f);
 }
 
 void URBGrip::Drop()
@@ -130,6 +194,31 @@ FTransform URBGrip::InHand() const
 	const double K = Who->GetBodySize();
 	const FVector Extent = Item->LoadExtent();
 
+	if (Carry.Step == RB::ECarryStep::Pitching && Carry.Hold != RB::EHold::Bat)
+	{
+		// Balanced on the throwing fist, beyond the knuckles.
+		FVector Fist, Unused;
+		Who->GetFist(Fist, Unused);
+		const FVector Out = Who->GetKnuckles(), Across = Who->GetActorRightVector();
+		if (Item->LoadKind() == RB::ELoad::Person) return FTransform(FRotationMatrix::MakeFromXZ(Out, Across).ToQuat(), Fist + Out * (FMath::Min(Extent.X, Extent.Y) + 22.0 * K));
+		return FTransform((Extent.X > Extent.Y ? FRotationMatrix::MakeFromZX(Out, Across) : FRotationMatrix::MakeFromZY(Out, Across)).ToQuat(), Fist + Out * (Extent.Z + 22.0 * K));
+	}
+	if (Carry.IsWhirling())
+	{
+		// Straight out at arm's length: poles by the end, people by the ankles, and everything else by its side.
+		FVector Unused;
+		const FVector Hands = Who->GetPalms(Unused);
+		const RB::ELoad Kind = Item->LoadKind();
+		if (Kind == RB::ELoad::Pole || Kind == RB::ELoad::Person)
+		{
+			const FVector Out = (Ahead + Up * 0.12).GetSafeNormal();
+			return FTransform(FRotationMatrix::MakeFromZX(Out, Up).ToQuat(), Hands + Out * (Extent.Z - (Kind == RB::ELoad::Pole ? FMath::Min(Extent.Z * 0.3, 60.0 * K) : 12.0 * K)));
+		}
+		FVector Out = Hands + Ahead * (FMath::Min(Extent.X, Extent.Y) + 8.0 * K);
+		// Buses are taller than his reach, so they ride just clear of the street.
+		Out.Z = FMath::Max(Out.Z, Who->GetActorLocation().Z - Who->GetSimpleCollisionHalfHeight() + Extent.Z + 12.0);
+		return FTransform(FRotator(0, Who->GetActorRotation().Yaw + (Extent.X > Extent.Y ? 90.0 : 0.0), 0).Quaternion(), Out);
+	}
 	if (Carry.Hold == RB::EHold::Bat)
 	{
 		FVector Fist, Along;
@@ -166,7 +255,8 @@ void URBGrip::TickComponent(float DeltaSeconds, ELevelTick TickType, FActorCompo
 	if (!Thing.IsValid() && (Carry.bHas || Carry.Step == RB::ECarryStep::Taking)) { Carry.Drop(); return; }
 	if (Carry.Step == RB::ECarryStep::Taking && !Carry.bHas) StepUp();
 
-	const bool bGently = Carry.Step == RB::ECarryStep::Lowering;
+	const bool bGently = Carry.Step == RB::ECarryStep::Lowering, bPitched = Carry.Step == RB::ECarryStep::Pitching;
+	if (Carry.Step == RB::ECarryStep::Slowing) Me()->SetActorRotation(FMath::RInterpTo(Me()->GetActorRotation(), FRotator(0, (Target - Me()->GetActorLocation()).Rotation().Yaw, 0), DeltaSeconds, 12.f));
 	const RB::ECarryEvent Event = Carry.Update(DeltaSeconds);
 	if (Event == RB::ECarryEvent::Grabbed)
 	{
@@ -184,11 +274,16 @@ void URBGrip::TickComponent(float DeltaSeconds, ELevelTick TickType, FActorCompo
 	{
 		const IRBLiftable* Item = Load();
 		if (!Item) { Thing = nullptr; return; }
-		LetGo(bGently ? FVector::ZeroVector : Aim * RB::ThrowSpeed(Me()->Strength(), Item->LoadWeight()) + FVector(0, 0, 320));
+		LetGo(bGently ? FVector::ZeroVector : bPitched ? ThrowAt(Target, RB::PitchBoost) : Aim * RB::ThrowSpeed(Me()->Strength(), Item->LoadWeight()) + FVector(0, 0, 320));
 		Thing = nullptr;
 		return;
 	}
 	if (!Carry.bHas || !Thing.IsValid()) return;
+	if (Carry.IsWhirling())
+	{
+		Whirl(DeltaSeconds);
+		if (!Thing.IsValid()) return;
+	}
 
 	const bool bPerson = Load()->LoadKind() == RB::ELoad::Person;
 	Closing = FMath::Min(1.f, Closing + DeltaSeconds / (bPerson ? 0.30f : 0.16f));
@@ -199,17 +294,22 @@ void URBGrip::TickComponent(float DeltaSeconds, ELevelTick TickType, FActorCompo
 		Where = FTransform(FQuat::Slerp(From.GetRotation(), Where.GetRotation(), Ease), FMath::Lerp(From.GetLocation(), Where.GetLocation(), Ease));
 	}
 	Thing->SetActorLocationAndRotation(Where.GetLocation(), Where.GetRotation(), false, nullptr, ETeleportType::TeleportPhysics);
-	if (Carry.IsStriking()) Strike();
+	const FVector Ahead = Me()->GetActorForwardVector(), Right = Me()->GetActorRightVector();
+	if (Carry.IsStriking()) Strike((Ahead * 0.8 - Right * 0.6).GetSafeNormal());
+	// Turning clockwise, so whoever is hit goes off to the right and outwards.
+	else if (Carry.IsWhirling()) Strike((Right * 0.8 + Ahead * 0.6).GetSafeNormal());
 }
 
-// The pole sweeps through whatever it reaches. Everything is hit at most once per swing.
-void URBGrip::Strike()
+// Whatever is held sweeps through whatever it reaches. Everything is hit at most once per swing, or once per turn of a spin.
+void URBGrip::Strike(const FVector& Push)
 {
 	ARBCharacter* Who = Me();
-	const FVector Extent = Load()->LoadExtent(), Along = Thing->GetActorUpVector();
-	const FVector Butt = Thing->GetActorLocation() - Along * Extent.Z, Tip = Thing->GetActorLocation() + Along * Extent.Z;
+	const FVector Extent = Load()->LoadExtent();
+	const bool bPole = Load()->LoadKind() == RB::ELoad::Pole, bLong = Extent.X > Extent.Z;
+	const FVector Along = bLong ? Thing->GetActorForwardVector() : Thing->GetActorUpVector();
+	const double Half = bLong ? Extent.X : Extent.Z;
+	const FVector Butt = Thing->GetActorLocation() - Along * Half, Tip = Thing->GetActorLocation() + Along * Half;
 	const float Heft = static_cast<float>(Load()->LoadWeight());
-	const FVector Push = (Who->GetActorForwardVector() * 0.8 - Who->GetActorRightVector() * 0.6).GetSafeNormal();
 
 	TArray<FHitResult> Hits;
 	FCollisionObjectQueryParams Objects;
@@ -220,7 +320,7 @@ void URBGrip::Strike()
 	FCollisionQueryParams Params;
 	Params.AddIgnoredActor(Who);
 	Params.AddIgnoredActor(Thing.Get());
-	GetWorld()->SweepMultiByObjectType(Hits, Butt, Tip, FQuat::Identity, Objects, FCollisionShape::MakeSphere(55.f), Params);
+	GetWorld()->SweepMultiByObjectType(Hits, Butt, Tip, FQuat::Identity, Objects, FCollisionShape::MakeSphere(bPole ? 55.f : static_cast<float>(FMath::Clamp(Extent.Y, 55.0, 130.0))), Params);
 	for (const FHitResult& Hit : Hits)
 	{
 		AActor* Other = Hit.GetActor();
@@ -240,6 +340,10 @@ void URBGrip::Strike()
 		{
 			Prop->KnockLoose(Push * 1100.0 + FVector(0, 0, 400));
 		}
+		else if (ARBVehicle* Car = Cast<ARBVehicle>(Other); Car && Car->IsDriving())
+		{
+			Car->Dent(80.f * Heft, Push * 900.0 + FVector(0, 0, 300));
+		}
 		else if (UPrimitiveComponent* Comp = Hit.GetComponent())
 		{
 			if (!Comp->IsSimulatingPhysics()) continue;
@@ -255,7 +359,7 @@ void URBGrip::Strike()
 		}
 	}
 	// Even a street light bends out of shape in the end.
-	if (Dents >= 14)
+	if (bPole && Dents >= 14)
 	{
 		Carry.Drop();
 		LetGo(Push * 700.0 + FVector(0, 0, 300));
