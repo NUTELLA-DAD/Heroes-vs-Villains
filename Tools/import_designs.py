@@ -9,13 +9,13 @@ import unreal
 
 SOURCE = os.path.join(unreal.Paths.convert_relative_path_to_full(unreal.Paths.project_dir()), "Art", "Designs")
 TARGET = "/Game/Custom"
-HEIGHTS = {"Thug": 179, "Alien": 179, "Civilian": 179, "Officer": 179, "Hero1": 179, "Bulk": 211, "Gecko": 179}
+HEIGHTS = {"Thug": 179, "Alien": 179, "Civilian": 179, "Officer": 179, "Hero1": 179, "Bulk": 211, "Gecko": 179, "Lightning": 179}
 SHIELDS = ("Hero1",)  # designs that carry a shield, in a file of its own
 HIDERS = ("Gecko",)  # designs that can blend into the background
 MOVES = ("Idle", "Walk", "Run", "Panic", "Wave", "Jump", "Fall", "Land", "Attack", "AttackB", "Guard", "Hit",
          "Lift", "Hold", "Throw", "Lower", "Scoop", "Cradle", "SetDown", "Held", "Cradled", "Rip", "Bat", "Swing", "Aim", "Shoot",
          "Stance", "Jab", "Cross", "Uppercut", "Kick", "Heavy", "Block", "BlockHit", "Dodge", "HitB", "Down", "GetUp")
-EXTRA = {"Bulk": ("Pitch", "Spin"), "Gecko": ("Dangle", "Lash", "Cling", "Crawl")}  # moves only one design has
+EXTRA = {"Bulk": ("Pitch", "Spin"), "Gecko": ("Dangle", "Lash", "Cling", "Crawl"), "Lightning": ("Mallet", "MalletB", "Smash", "Upswing")}  # moves only one design has
 tools = unreal.AssetToolsHelpers.get_asset_tools()
 
 

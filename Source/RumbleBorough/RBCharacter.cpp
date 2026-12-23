@@ -32,7 +32,7 @@ static const FRBPlainBody PlainBodies[] = {
 	{ TEXT("Small"), 162.0, 85.f, 293.f }, { TEXT("Medium"), 179.0, 90.f, 308.f }, { TEXT("Slim"), 189.0, 110.f, 377.f }, { TEXT("Large"), 211.0, 104.f, 357.f } };
 
 // Finished designs from Art/Designs with their own skeletons, and the ground one of their walk or run cycles covers.
-static const FRBPlainBody Designs[] = { { TEXT("Thug"), 179.0, 93.f, 319.f }, { TEXT("Alien"), 179.0, 78.f, 270.f }, { TEXT("Civilian"), 179.0, 93.f, 318.f }, { TEXT("Officer"), 179.0, 90.f, 309.f }, { TEXT("Hero1"), 179.0, 87.f, 298.f }, { TEXT("Bulk"), 211.0, 103.f, 355.f },
+static const FRBPlainBody Designs[] = { { TEXT("Thug"), 179.0, 93.f, 319.f }, { TEXT("Alien"), 179.0, 78.f, 270.f }, { TEXT("Civilian"), 179.0, 93.f, 318.f }, { TEXT("Officer"), 179.0, 90.f, 309.f }, { TEXT("Hero1"), 179.0, 87.f, 298.f }, { TEXT("Bulk"), 211.0, 103.f, 355.f }, { TEXT("Lightning"), 179.0, 84.f, 290.f },
 	// Made 179 cm tall like the others but worn at the small size, and his steps shrink with him.
 	{ TEXT("Gecko"), 162.0, 74.f, 256.f } };
 static const FRBPlainBody* FindDesign(const FString& Name)
