@@ -288,7 +288,10 @@ void ARBHero::Companion(float DeltaSeconds)
 		SetActorRotation(FRotator(0, To.Rotation().Yaw, 0));
 		Talent->Use(Talent->Think(Foe, true, DeltaSeconds), { To.GetSafeNormal(), Foe->GetActorLocation() }, DeltaSeconds);
 	}
-	if (To.Size2D() > (Foe ? 150.0 : 450.0)) AddMovementInput(To.GetSafeNormal2D(), 1.f);
+	// Once they have caught up they stay put until the leader is well away again. Otherwise those making room at the edge would be pulled straight back.
+	if (Foe || To.Size2D() > 750.0) bFollowing = true;
+	else if (To.Size2D() < 450.0) bFollowing = false;
+	if (To.Size2D() > (Foe ? 150.0 : 450.0) && bFollowing) AddMovementInput(To.GetSafeNormal2D(), 1.f);
 	else if (Foe && !Foe->IsDowned()) Press(false, To);
 	if (Foe) return;
 	// Teammates walk through each other, so they make room instead of standing in the same spot.

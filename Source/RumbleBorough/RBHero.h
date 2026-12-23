@@ -83,6 +83,7 @@ private:
 	float ZoomOut = 0.f;
 	float AssistIn = 0.f;
 	TWeakObjectPtr<ARBCharacter> Assisting;
+	bool bFollowing = true; // on the way to the leader, rather than standing by
 	void Follow(float DeltaSeconds);
 
 	TArray<TWeakObjectPtr<ARBNpc>> Riders;
