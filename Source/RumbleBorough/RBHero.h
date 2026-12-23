@@ -25,6 +25,10 @@ public:
 	virtual bool GoThrough(const ARBPortal* In, const FVector& Exit, double Yaw, const FVector& Velocity) override;
 
 	void Drive(const FRBInput& Input, float DeltaSeconds);
+	// Back on their feet at full health, with empty hands.
+	void Recover();
+	// What could keep them from acting, for the log.
+	FString Condition() const;
 	bool IsPlayed() const;
 	FVector AimDirection() const;
 	// Without bPeople, it looks past everyone to whatever is behind them.

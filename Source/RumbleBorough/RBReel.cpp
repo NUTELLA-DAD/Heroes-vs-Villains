@@ -68,6 +68,9 @@ void ARBReel::Begin(int32 Next)
 	for (ARBHero* One : Mode->Heroes) if (One && One != Star.Get()) One->SetActorLocation(FVector(-RB::Shore + 350, -3000 + 300 * FMath::RandRange(0, 5), 200), false, nullptr, ETeleportType::TeleportPhysics);
 	Stage = Scene == Swinging ? FVector(-RB::HalfX + 1500, 0, 110) : FVector(2000, 0, 110);
 	Star->SetActorLocation(Stage, false, nullptr, ETeleportType::TeleportPhysics);
+	// Whatever happened to them in the last scene stays there.
+	UE_LOG(LogRBReel, Display, TEXT("Before %s: %s"), Names[Scene], *Star->Condition());
+	Star->Recover();
 	PC->SetControlRotation(FRotator(-6, 0, 0));
 	Blows = Star->GetBlowCount();
 	if (Scene == Combos) for (int32 I = 0; I < 3; ++I) Thug(FVector(330 + I * 260, (I % 2 ? 170 : -60), 0), 0);
@@ -195,6 +198,7 @@ FRBInput ARBReel::Lead(float DeltaSeconds)
 	ShieldHits = FMath::Max(ShieldHits, Captain->GetFlight().Hits);
 	bCaught |= Clock > 2.f && !Captain->GetFlight().bOut;
 	bDived |= Captain->IsDiving();
+	if (In.bCommandPressed) UE_LOG(LogRBReel, Display, TEXT("Giving an order: %s"), *Star->Condition());
 	if (At(1.5f)) LogSquad(TEXT("Told to attack"));
 	if (At(8.f)) LogSquad(TEXT("After the attack"));
 	if (At(11.5f)) LogSquad(TEXT("Told to hold"));

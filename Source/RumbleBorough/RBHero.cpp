@@ -338,6 +338,19 @@ void ARBHero::Follow(float DeltaSeconds)
 	Camera->SetFieldOfView(85.f + 13.f * ZoomOut);
 }
 
+void ARBHero::Recover()
+{
+	bOut = false;
+	Health = MaxHealth;
+	Grip->Drop();
+}
+
+FString ARBHero::Condition() const
+{
+	return FString::Printf(TEXT("health %.0f, knocked out %s (back in %.1f s), held %s, hands %s, stunned for %.1f s"), Health, IsOut() ? TEXT("yes") : TEXT("no"), IsOut() ? ReviveIn : 0.f,
+		IsHeld() ? TEXT("yes") : TEXT("no"), Grip->IsEmpty() ? TEXT("empty") : TEXT("full"), StunTime);
+}
+
 void ARBHero::Tick(float DeltaSeconds)
 {
 	Super::Tick(DeltaSeconds);
@@ -354,7 +367,7 @@ void ARBHero::Tick(float DeltaSeconds)
 	if (IsOut())
 	{
 		ReviveIn -= DeltaSeconds;
-		if (ReviveIn <= 0.f) { bOut = false; Health = MaxHealth; Say(TEXT("Back in it!")); }
+		if (ReviveIn <= 0.f) { Recover(); Say(TEXT("Back in it!")); }
 		return;
 	}
 	Health = FMath::Min(MaxHealth, Health + 3.f * DeltaSeconds);
