@@ -84,18 +84,19 @@ FVector ARBHero::AimPoint(float Range, FHitResult* OutHit, bool bPeople) const
 	return bHit ? FVector(Hit.ImpactPoint) : Eye + Dir * Range;
 }
 
-ARBCharacter* ARBHero::AtCrosshair(float Range, double Cone, TFunctionRef<bool(const ARBCharacter*)> Fits) const
+ARBCharacter* ARBHero::AtCrosshair(float Range, double Cone, double Slack, TFunctionRef<bool(const ARBCharacter*)> Fits) const
 {
 	const FVector Eye = IsPlayed() ? Camera->GetComponentLocation() : GetActorLocation(), Way = AimDirection();
 	ARBCharacter* Best = nullptr;
-	double Straightest = Cone;
+	double Straightest = 0.0;
 	for (TActorIterator<ARBCharacter> It(GetWorld()); It; ++It)
 	{
 		if (*It == this || It->IsOut() || !Fits(*It) || FVector::Dist(It->GetActorLocation(), GetActorLocation()) > Range) continue;
 		const FVector At = It->GetActorLocation();
 		const double Straight = (At - Eye).GetSafeNormal().Dot(Way);
+		if (Straight <= Straightest || (Straight < Cone && FMath::PointDistToLine(At, Way, Eye) > Slack)) continue;
 		FHitResult Wall;
-		if (Straight <= Straightest || GetWorld()->LineTraceSingleByObjectType(Wall, Eye, At + FVector(0, 0, 40), FCollisionObjectQueryParams(ECC_WorldStatic), FCollisionQueryParams())) continue;
+		if (GetWorld()->LineTraceSingleByObjectType(Wall, Eye, At + FVector(0, 0, 40), FCollisionObjectQueryParams(ECC_WorldStatic), FCollisionQueryParams())) continue;
 		Straightest = Straight;
 		Best = *It;
 	}
@@ -909,7 +910,7 @@ void ARBHero1::ThrowMirror(ARBCharacter* Foe)
 	{
 		// Pointing nearly at someone is good enough. Friends in the way do not matter.
 		FlyPoint = AimPoint(RB::FShieldFlight::Reach, nullptr, false);
-		FlyTo = AtCrosshair(RB::FShieldFlight::Reach, 0.985, [this](const ARBCharacter* Who) { return IsFoe(Who); });
+		FlyTo = AtCrosshair(RB::FShieldFlight::Reach, 0.985, 150.0, [this](const ARBCharacter* Who) { return IsFoe(Who); });
 	}
 	WindUp = 0.13f;
 	// From here on it moves through the city by itself.
@@ -966,7 +967,7 @@ void ARBHero1::FlyMirror(float DeltaSeconds)
 	const FVector Side = (FVector(0, 0, 0.75) - (To - Hand).GetSafeNormal2D() * 0.65).GetSafeNormal();
 	Spin += 1500.f * DeltaSeconds;
 	Mirror->SetWorldLocationAndRotation(To, FRotationMatrix::MakeFromX(Side).ToQuat() * FQuat(FVector::ForwardVector, FMath::DegreesToRadians(Spin)));
-	if (Fx) Fx->BeamSegment(From, To, 22.f, FLinearColor(0.75f, 0.9f, 1.f));
+	if (Fx) Fx->Dust(From, 20.f, FLinearColor(0.75f, 0.9f, 1.f));
 
 	if (Flight.bBack)
 	{
@@ -1034,7 +1035,7 @@ TArray<ARBNpc*> ARBHero1::Squad(const FVector& Near, bool bIdleOnly, double Rang
 void ARBHero1::PointWhereAiming()
 {
 	// Villains come first, whoever else is standing in the way.
-	if (ARBCharacter* Foe = AtCrosshair(9000.f, 0.994, [this](const ARBCharacter* Who) { return IsFoe(Who); })) { CommandPolice(Foe->GetActorLocation(), Foe); return; }
+	if (ARBCharacter* Foe = AtCrosshair(9000.f, 0.994, 300.0, [this](const ARBCharacter* Who) { return IsFoe(Who); })) { CommandPolice(Foe->GetActorLocation(), Foe); return; }
 	FHitResult Hit;
 	FVector At = AimPoint(9000.f, &Hit, false);
 	// Pointing at the sky or a wall means the street below it.
@@ -1046,7 +1047,7 @@ void ARBHero1::PointWhereAiming()
 		const FVector From = At + (Hit.bBlockingHit ? FVector(Hit.ImpactNormal) * 150.0 : FVector::ZeroVector);
 		if (GetWorld()->LineTraceSingleByObjectType(Floor, From, From - FVector(0, 0, 20000), FCollisionObjectQueryParams(ECC_WorldStatic), Params)) At = Floor.ImpactPoint;
 	}
-	CommandPolice(At, AtCrosshair(9000.f, 0.9985, [](const ARBCharacter* Who) { return Who->Team == ERBTeam::Civilian; }));
+	CommandPolice(At, AtCrosshair(9000.f, 0.9985, 0.0, [](const ARBCharacter* Who) { return Who->Team == ERBTeam::Civilian; }));
 }
 
 void ARBHero1::CommandPolice(const FVector& At, ARBCharacter* Pointed)
@@ -1062,6 +1063,8 @@ void ARBHero1::CommandPolice(const FVector& At, ARBCharacter* Pointed)
 	{
 		for (TActorIterator<ARBNpc> It(GetWorld()); It && !bRescue; ++It) bRescue = It->IsTrapped() && FVector::Dist(It->GetActorLocation(), Pointed->GetActorLocation()) < 2500.0;
 	}
+	UE_LOG(LogTemp, Log, TEXT("Order from %s looking %s: point %s, pointing at %s, %d villains near it"), *GetActorLocation().ToCompactString(), *AimDirection().Rotation().ToCompactString(),
+		*At.ToCompactString(), Pointed ? *Pointed->Title : TEXT("nobody"), Foes);
 	switch (RB::OrderFor(bFoe, bRescue, Foes))
 	{
 	case RB::ESquadOrder::Attack:

@@ -222,11 +222,11 @@ void ARBReel::Film(float DeltaSeconds)
 void ARBReel::Tick(float DeltaSeconds)
 {
 	Super::Tick(DeltaSeconds);
-	if (Scene < 0) { Clock += DeltaSeconds; if (Clock > 1.5f) Begin(0); return; }
+	if (Scene < 0) { Clock += DeltaSeconds; if (Clock > 1.5f) { FParse::Value(FCommandLine::Get(), TEXT("ReelScene="), Only); Begin(FMath::Clamp(Only, 0, SceneCount - 1)); } return; }
 	if (Scene >= SceneCount || !Star.IsValid()) return;
 	Before = Clock;
 	Clock += DeltaSeconds;
-	if (Clock > Lengths[Scene]) { Begin(Scene + 1); return; }
+	if (Clock > Lengths[Scene]) { Begin(Only >= 0 ? static_cast<int32>(SceneCount) : Scene + 1); return; }
 	const FRBInput In = Scene == Combos ? Script(DeltaSeconds) : Scene == Swinging ? AutoSwing(DeltaSeconds) : Scene == Leading ? Lead(DeltaSeconds) : AutoFight(DeltaSeconds);
 	Star->Drive(In, DeltaSeconds);
 	BestCombo = FMath::Max(BestCombo, Star->GetComboHits());

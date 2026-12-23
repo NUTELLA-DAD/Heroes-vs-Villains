@@ -46,6 +46,8 @@ void ARBGameMode::StartPlay()
 		Params.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AdjustIfPossibleButAlwaysSpawn;
 		Heroes.Add(World->SpawnActor<ARBHero>(Classes[I], FVector(-900 + (I % 6) * 200, 300 + (I / 6) * 180, 150), FRotator::ZeroRotator, Params));
 	}
+	// Teammates never block each other's way.
+	for (ARBHero* One : Heroes) for (ARBHero* Other : Heroes) if (One && Other && One != Other) One->MoveIgnoreActorAdd(Other);
 	Director = World->SpawnActor<ARBDirector>();
 	const bool bReel = ARBReel::IsRequested();
 	if (bReel) World->SpawnActor<ARBReel>();

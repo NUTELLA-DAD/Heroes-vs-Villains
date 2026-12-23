@@ -44,6 +44,7 @@ private:
 	FVector Stage = FVector::ZeroVector;
 	FVector Look = FVector::ZeroVector;
 	int32 Scene = -1;
+	int32 Only = -1; // -ReelScene=4 plays just that scene, counting from 0
 	float Clock = 0.f;
 	float Before = 0.f;
 	float TapIn = 0.f;

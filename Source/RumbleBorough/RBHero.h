@@ -29,8 +29,9 @@ public:
 	FVector AimDirection() const;
 	// Without bPeople, it looks past everyone to whatever is behind them.
 	FVector AimPoint(float Range, FHitResult* OutHit = nullptr, bool bPeople = true) const;
-	// Whoever fits and is nearest the crosshair, with no wall in between. Cone is the cosine of how far off it they may be.
-	ARBCharacter* AtCrosshair(float Range, double Cone, TFunctionRef<bool(const ARBCharacter*)> Fits) const;
+	// Whoever fits and is nearest the crosshair, with no wall in between. They count when they are inside the
+	// cone (the cosine of how far off they may be), or within Slack of the line of sight, which is what matters up close.
+	ARBCharacter* AtCrosshair(float Range, double Cone, double Slack, TFunctionRef<bool(const ARBCharacter*)> Fits) const;
 
 	FString Controls;
 	FString Blurb;
