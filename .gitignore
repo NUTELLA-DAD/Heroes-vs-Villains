@@ -9,3 +9,6 @@ Content/
 *.slnx
 *.VC.db
 __pycache__/
+
+# Personal models stay on the computer they are on
+Custom/
