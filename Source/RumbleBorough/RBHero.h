@@ -61,6 +61,9 @@ protected:
 	// For powers that use the jump button themselves, so the press does not count twice.
 	void ForgetJump() { JumpWanted = 0.f; OffGround = 1.f; }
 	void Say(const FString& Text);
+	// Where the camera sits beside the hero, in its own directions, and whether it stays there even with a wall right behind it.
+	virtual FVector CameraShift(const FVector& Usual) const { return Usual; }
+	virtual bool KeepsCameraShift() const { return false; }
 
 	template <class T> T* Teammate() const;
 
@@ -87,6 +90,7 @@ private:
 	float RoomCheckIn = 0.f;
 	bool bIndoors = false;
 	float ShoulderUp = 110.f;
+	float ShiftKept = 0.f; // eases from 0 to 1 while the hero keeps the camera shifted
 	// How much of the way back the camera is; 1 unless something is behind it.
 	float Nearness = 1.f;
 	float LastNearness = 1.f;

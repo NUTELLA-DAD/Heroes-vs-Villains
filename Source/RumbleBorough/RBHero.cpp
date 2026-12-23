@@ -316,7 +316,9 @@ void ARBHero::Follow(float DeltaSeconds)
 	const bool bClose = bIndoors && Scale < 1.5f;
 	const float Wanted = (bClose ? FMath::Min(320.f, PC->View.Distance) : PC->View.Distance) * Far;
 	ShoulderUp = FMath::FInterpTo(ShoulderUp, (bClose ? 60.f : 110.f) * Far, DeltaSeconds, 5.f);
-	const FVector Shoulder(0, 55.0 * Far, ShoulderUp);
+	ShiftKept = FMath::FInterpTo(ShiftKept, KeepsCameraShift() ? 1.f : 0.f, DeltaSeconds, 8.f);
+	const FVector Usual(0, 55.0 * Far, ShoulderUp);
+	const FVector Shoulder = FMath::Lerp(Usual, CameraShift(Usual), ShiftKept);
 
 	const FVector From = GetActorLocation() + FVector(0, 0, 45.0 * Scale);
 	const FVector To = GetActorLocation() + GetControlRotation().RotateVector(FVector(-Wanted, 0, 0) + Shoulder);
@@ -337,7 +339,7 @@ void ARBHero::Follow(float DeltaSeconds)
 		const double Now = GetWorld()->GetTimeSeconds();
 		Rumble = FVector(0, RB::Rumble(Now, Fx->Shake, 0), RB::Rumble(Now, Fx->Shake, 1));
 	}
-	Boom->SocketOffset = Shoulder * Nearness + Rumble;
+	Boom->SocketOffset = Shoulder * FMath::Lerp(Nearness, 1.f, ShiftKept) + Rumble;
 	// The view opens up a little at speed.
 	ZoomOut = FMath::FInterpTo(ZoomOut, static_cast<float>(FMath::Clamp((GetVelocity().Size() - 1100.0) / 1900.0, 0.0, 1.0)), DeltaSeconds, 3.f);
 	Camera->SetFieldOfView(85.f + 13.f * ZoomOut);

@@ -59,6 +59,7 @@ private:
 	double TopSpeed = 0.0;
 	double Crawled = 0.0, Highest = 0.0;
 	FVector WallWay = FVector::RightVector; // from the stage to the wall he climbs
-	bool bFlung = false, bHid = false;
+	bool bFlung = false;
+	double Hidden = 0.0; // seconds
 	bool bHung = false;
 };

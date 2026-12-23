@@ -217,8 +217,10 @@ void ARBGecko::Crawl(const FRBInput& Input, float DeltaSeconds)
 	FCollisionQueryParams Params;
 	Params.AddIgnoredActor(this);
 	FVector Way = WorldVec(RB::CrawlWay(RulesVec(Push), RulesVec(Out)));
+	// Felt for with something as wide as a hand span, so the gap between two buildings does not count as the end of the wall.
+	const double Palm = RB::FCrawl::Palm;
 	FHitResult Wall;
-	if (!GetWorld()->LineTraceSingleByObjectType(Wall, Here, Here - Out * (RB::FCrawl::Perch + 45.0), Solid, Params) || FMath::Abs(Wall.ImpactNormal.Z) > 0.5)
+	if (!GetWorld()->SweepSingleByObjectType(Wall, Here, Here - Out * (RB::FCrawl::Perch + 35.0), FQuat::Identity, Solid, FCollisionShape::MakeSphere(static_cast<float>(Palm)), Params))
 	{
 		// The wall ends here. Upwards that is the roof, sideways a corner.
 		if (Way.Z > 0.5) { Unstick(Out * -380.0 + FVector(0, 0, 780), 0.5f); return; }
@@ -228,19 +230,22 @@ void ARBGecko::Crawl(const FRBInput& Input, float DeltaSeconds)
 		if (!Flat.IsNearlyZero() && GetWorld()->LineTraceSingleByObjectType(Side, Inside, Inside - Flat * 160.0, Solid, Params) && !Side.bStartPenetrating && Side.ImpactNormal.Dot(Flat) > 0.7)
 		{
 			bRounding = true;
-			Rounded = 0.0;
 			FromFace = Out;
 			ToFace = Flat;
 			Corner = Here - Out * RB::FCrawl::Perch;
-			Corner += Flat * (Side.ImpactPoint - Corner).Dot(Flat);
+			const double Beyond = (Corner - FVector(Side.ImpactPoint)).Dot(Flat);
+			Corner -= Flat * Beyond;
+			// He is already a little way round it.
+			Rounded = FMath::Clamp(FMath::Atan2(Beyond, RB::FCrawl::Perch), 0.0, 1.2);
 			RoundCorner(DeltaSeconds);
 			return;
 		}
 		Unstick(-Out * 60.0, 0.25f);
 		return;
 	}
-	Out = Wall.ImpactNormal.GetSafeNormal2D();
-	WallAway = (Here - FVector(Wall.ImpactPoint)).Dot(Out);
+	// The edge of a gap or a ledge can point any way; only a face much like the last one turns him.
+	if (!Wall.bStartPenetrating && Wall.ImpactNormal.Dot(Out) > 0.8) Out = Wall.ImpactNormal.GetSafeNormal2D();
+	WallAway = Wall.bStartPenetrating ? Palm : Wall.Distance + Palm;
 
 	if (!Way.IsNearlyZero())
 	{
@@ -248,9 +253,19 @@ void ARBGecko::Crawl(const FRBInput& Input, float DeltaSeconds)
 		FHitResult Ahead;
 		const FVector Dir = Way.GetSafeNormal();
 		const double Feel = 32.0 + 48.0 * FMath::Abs(Dir.Z);
-		if (GetWorld()->SweepSingleByObjectType(Ahead, Here, Here + Dir * Feel, FQuat::Identity, Solid, FCollisionShape::MakeSphere(30.f), Params) && !Ahead.bStartPenetrating)
+		auto Meets = [&](FHitResult& Hit, const FVector& From, const FVector& To) { return GetWorld()->SweepSingleByObjectType(Hit, From, To, FQuat::Identity, Solid, FCollisionShape::MakeSphere(30.f), Params); };
+		if (Meets(Ahead, Here, Here + Dir * Feel) && !Ahead.bStartPenetrating)
 		{
 			const FVector Normal = Ahead.ImpactNormal;
+			// A ledge, or a building that stands a little further out: lean out and carry on over it.
+			FHitResult Past;
+			const FVector Off = Here + Out * RB::FCrawl::Step;
+			if (!Meets(Past, Here, Off) && !Meets(Past, Off, Off + Dir * (Feel + 20.0)))
+			{
+				Heading = Dir;
+				Move->Velocity = Out * RB::FCrawl::Speed + Way * (RB::FCrawl::Speed * 0.3);
+				return;
+			}
 			// Back on the pavement, or a ledge wide enough to stand on.
 			if (Normal.Z > 0.6 && Dir.Z < -0.3) { Unstick(FVector(0, 0, -200), 0.4f); return; }
 			// An inside corner: onto the other wall once that is the one being pushed at.
@@ -791,11 +806,24 @@ void ARBGecko::OnBlowLanded(const RB::FStrike& Blow, int32 Victims)
 
 void ARBGecko::TakeHit(float Amount, const FVector& Launch, AActor* Source, bool bBouncedBeam)
 {
-	if (Amount > 0.f) Reveal();
-	Super::TakeHit(Amount, Launch, Source, bBouncedBeam);
+	if (Amount > 0.f && Hide.IsSettled()) Reveal();
+	// His grip is good: a bolt or a bullet stings, but it takes something heavier to knock him off a wall.
+	const bool bHangsOn = bClinging && Launch.SizeSquared() < FMath::Square(RB::FCrawl::Grip);
+	Super::TakeHit(Amount, bHangsOn ? FVector::ZeroVector : Launch, Source, bBouncedBeam);
 }
 
 // ---------------------------------------------------------------- How he looks
+
+FVector ARBGecko::CameraShift(const FVector& Usual) const
+{
+	if (!bClinging) return Usual;
+	const FRotator View = GetControlRotation();
+	FVector World = View.RotateVector(Usual);
+	// The more he looks out over the street, the further out it has to be to clear him and the wall behind.
+	const double Wanted = 10.0 + 90.0 * FMath::Max(0.0, View.Vector().Dot(Out));
+	World += Out * FMath::Max(0.0, Wanted - World.Dot(Out));
+	return View.UnrotateVector(World);
+}
 
 RB::EMove ARBGecko::OwnMove() const
 {
