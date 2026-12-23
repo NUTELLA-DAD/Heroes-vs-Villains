@@ -4,6 +4,7 @@
 #include "Engine/World.h"
 #include "GameFramework/Pawn.h"
 #include "GameFramework/PlayerController.h"
+#include "HAL/PlatformTime.h"
 #include "RBArt.h"
 #include "RBCombat.h"
 #include "RBWorldFx.h"
@@ -645,7 +646,7 @@ int32 ARBBuilding::ApplyImpact(const FVector& At, float Power, float Radius, con
 		const float Falloff = 1.f - 0.7f * static_cast<float>(FMath::Sqrt(Reach)) / Radius;
 		if (Structure.Hit(I, Power * Falloff))
 		{
-			Break(I, Push + (Mid - Local).GetSafeNormal() * 350.0 + FVector(0, 0, 150));
+			Falls.Add({ I, Push + (Mid - Local).GetSafeNormal() * 350.0 + FVector(0, 0, 150), false });
 			++Broken;
 		}
 		else if (Structure.Cells[I].Hp < Structure.Cells[I].MaxHp * 0.6f)
@@ -662,7 +663,25 @@ int32 ARBBuilding::ApplyImpact(const FVector& At, float Power, float Radius, con
 	return Broken;
 }
 
-void ARBBuilding::Break(int32 Cell, const FVector& Velocity)
+void ARBBuilding::CarryOutFalls()
+{
+	if (NextFall >= Falls.Num()) return;
+	const double Until = FPlatformTime::Seconds() + 0.003;
+	while (NextFall < Falls.Num() && FPlatformTime::Seconds() < Until)
+	{
+		const FFall Fall = Falls[NextFall++];
+		Break(Fall.Cell, Fall.Velocity, Fall.bPlain);
+	}
+	if (NextFall < Falls.Num()) return;
+	Falls.Reset();
+	NextFall = 0;
+	if (!bDown) return;
+	// Nothing is left to draw or bump into.
+	for (const auto& One : Paints) if (One.Key.IsValid()) One.Key->DestroyComponent();
+	Paints.Empty();
+}
+
+void ARBBuilding::Break(int32 Cell, const FVector& Velocity, bool bPlain)
 {
 	ARBWorldFx* Fx = ARBWorldFx::Get(GetWorld());
 	for (const FPiece& Piece : Pieces[Cell])
@@ -670,7 +689,11 @@ void ARBBuilding::Break(int32 Cell, const FVector& Velocity)
 		// Instances are parked far below the city instead of removed, so the other instance numbers stay valid.
 		if (Piece.Comp.IsValid()) Piece.Comp->UpdateInstanceTransform(Piece.Instance, FTransform(FVector(0, 0, -50000)), false, true, true);
 	}
-	if (Fx)
+	if (Fx && bPlain)
+	{
+		if (FMath::RandRange(0, 5) == 0) Fx->Dust(GetActorLocation() + CellLocal(Cell), FMath::FRandRange(160.f, 320.f));
+	}
+	else if (Fx)
 	{
 		// The rules have already emptied this cell, so its part of the building is read from where it sits.
 		const int32 X = Cell % Structure.NX, Y = (Cell / Structure.NX) % Structure.NY, Z = Cell / (Structure.NX * Structure.NY);
@@ -723,18 +746,22 @@ void ARBBuilding::Tick(float DeltaSeconds)
 	Super::Tick(DeltaSeconds);
 	LampsIn -= DeltaSeconds;
 	if (LampsIn <= 0.f) { LampsIn = 0.4f; LightRooms(); }
+	CarryOutFalls();
 	if (SettleIn < 0.f) return;
 	SettleIn -= DeltaSeconds;
 	if (SettleIn > 0.f) return;
 
 	const std::vector<int> Falling = Structure.Settle();
 	SettleIn = Falling.empty() ? -1.f : 0.25f;
+	// The rubble pool holds what about a hundred and twenty blocks break into. Past that, new pieces would only take the place of others still in the air.
+	const int32 Every = 1 + static_cast<int32>(Falling.size()) / 80;
+	int32 Turn = 0;
 	for (int32 Cell : Falling)
 	{
 		// A full collapse topples: the higher the block, the faster it leans out. Otherwise stacked blocks could stay standing.
 		const FVector Topple = Structure.bCollapsed ? Lean * (60.0 + CellLocal(Cell).Z * 0.32) : FVector::ZeroVector;
 		const float Scatter = Structure.bCollapsed ? 200.f : 80.f;
-		Break(Cell, Topple + FVector(FMath::FRandRange(-Scatter, Scatter), FMath::FRandRange(-Scatter, Scatter), -120.f));
+		Falls.Add({ Cell, Topple + FVector(FMath::FRandRange(-Scatter, Scatter), FMath::FRandRange(-Scatter, Scatter), -120.f), Turn++ % Every != 0 });
 	}
 	ARBWorldFx* Fx = ARBWorldFx::Get(GetWorld());
 	if (Fx && Falling.size() > 25) Fx->AddShake(0.5f);

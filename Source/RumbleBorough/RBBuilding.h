@@ -64,7 +64,15 @@ private:
 	void Stairs(UInstancedStaticMeshComponent* Steps, UInstancedStaticMeshComponent* Hut, UInstancedStaticMeshComponent* Trim);
 	void Furnish();
 	void LightRooms();
-	void Break(int32 Cell, const FVector& Velocity);
+	// Blocks on their way down. A big collapse is spread over several frames, so no single frame has to do it all.
+	struct FFall
+	{
+		int32 Cell;
+		FVector Velocity;
+		bool bPlain; // goes without loose pieces of its own
+	};
+	void CarryOutFalls();
+	void Break(int32 Cell, const FVector& Velocity, bool bPlain);
 	void ShowCracked(int32 Cell);
 
 	RB::FStructure Structure;
@@ -72,6 +80,8 @@ private:
 	TArray<TArray<FPiece>> Pieces;
 	TArray<TWeakObjectPtr<UInstancedStaticMeshComponent>> Awnings;
 	TSet<int32> Cracked;
+	TArray<FFall> Falls;
+	int32 NextFall = 0;
 	TMap<TWeakObjectPtr<UInstancedStaticMeshComponent>, FLinearColor> Paints;
 	// One soft lamp per story, lit only while someone is near enough to see it.
 	TArray<TWeakObjectPtr<UPointLightComponent>> Lamps;

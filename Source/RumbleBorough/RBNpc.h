@@ -97,6 +97,13 @@ private:
 	float HitIn = 0.f;
 	float DetourLeft = 0.f;
 	float DetourSide = 1.f;
+	// Set down somewhere every second or so while walking, to notice when they are getting nowhere.
+	FVector Footing = FVector::ZeroVector;
+	float FootingIn = 0.f;
+	int32 Stalls = 0;
+	float StepIn = 0.f;
+	float StepAside = 0.f;
+	float Lane = 0.f; // how far to one side of the sidewalk's middle this one walks
 	bool bTrapped = false;
 	bool bSafe = false;
 	bool bWasTrapped = false;

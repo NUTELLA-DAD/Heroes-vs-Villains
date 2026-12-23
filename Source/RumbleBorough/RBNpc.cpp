@@ -71,7 +71,8 @@ void ARBNpc::BeginPlay()
 		break;
 	}
 	Super::BeginPlay();
-	Post = Destination = GetActorLocation();
+	Post = Destination = Footing = GetActorLocation();
+	Lane = FMath::FRandRange(-65.f, 65.f);
 	if (Team == ERBTeam::Thug && !IsVillain())
 	{
 		Weapon = NewObject<URBWeapon>(this);
@@ -155,7 +156,32 @@ void ARBNpc::Steer(const FVector& Goal, float Speed, float DeltaSeconds, bool bS
 			if (FMath::RandRange(0, 3) == 0) DetourSide = -DetourSide;
 		}
 	}
+	FootingIn -= DeltaSeconds;
+	if (FootingIn <= 0.f)
+	{
+		FootingIn = 1.2f;
+		// Walking, but still in the same place: try the other way round.
+		if (FVector::Dist2D(Footing, GetActorLocation()) < Speed * 0.3) { ++Stalls; DetourLeft = 0.9f; DetourSide = -DetourSide; }
+		else Stalls = 0;
+		Footing = GetActorLocation();
+	}
 	if (DetourLeft > 0.f) Dir = Dir.RotateAngleAxis(80.0 * DetourSide, FVector::UpVector);
+	else if (!bSideways && StepIn <= 0.f)
+	{
+		// Two people about to meet both step to their right, so they pass each other.
+		StepIn = FMath::FRandRange(0.15f, 0.25f);
+		StepAside = 0.f;
+		for (TActorIterator<ARBNpc> It(GetWorld()); It; ++It)
+		{
+			if (*It == this || It->IsOut() || IsFoe(*It)) continue;
+			const FVector There = It->GetActorLocation() - Now;
+			if (There.SizeSquared() > 230.0 * 230.0 || There.GetSafeNormal2D().Dot(Dir) < 0.6) continue;
+			StepAside = 45.f;
+			break;
+		}
+	}
+	StepIn -= DeltaSeconds;
+	if (DetourLeft <= 0.f && !bSideways) Dir = Dir.RotateAngleAxis(StepAside, FVector::UpVector);
 	AddMovementInput(Dir, 1.f);
 }
 
@@ -171,13 +197,15 @@ FVector ARBNpc::Stroll() const
 	const bool bAlongX = bOnStreet && bOnAvenue ? FMath::RandBool() : bOnStreet || !bOnAvenue;
 	// Every so often, all the way to a corner.
 	const double Far = FMath::RandRange(0, 2) == 0 ? (FMath::RandBool() ? 1.0 : -1.0) : FMath::FRandRange(-1.0, 1.0);
-	return bAlongX ? FVector(MidX + Far * EdgeX, MidY + SideY * EdgeY, Here.Z) : FVector(MidX + SideX * EdgeX, MidY + Far * EdgeY, Here.Z);
+	return bAlongX ? FVector(MidX + Far * EdgeX, MidY + SideY * (EdgeY + Lane), Here.Z) : FVector(MidX + SideX * (EdgeX + Lane), MidY + Far * EdgeY, Here.Z);
 }
 
 void ARBNpc::Wander(float Speed, float DeltaSeconds)
 {
-	if (FVector::Dist2D(Destination, GetActorLocation()) < 150.0 || ThinkIn <= -12.f)
+	// There, taking too long about it, or getting nowhere: go somewhere else.
+	if (FVector::Dist2D(Destination, GetActorLocation()) < 150.0 || ThinkIn <= -12.f || Stalls >= 2)
 	{
+		Stalls = 0;
 		const bool bStrolls = Team != ERBTeam::Thug && GetActorLocation().Z < 350.0;
 		Destination = bStrolls ? Stroll() : Post + FVector(FMath::FRandRange(-1100.f, 1100.f), FMath::FRandRange(-1100.f, 1100.f), 0);
 		ThinkIn = 0.f;
