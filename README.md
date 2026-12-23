@@ -15,7 +15,7 @@ A destructible toon-city hero brawler for Unreal Engine 5.9. The heroes, villain
 | Gecko | The grapple hero. Swings by his tongue, crawls on walls, strikes and grabs from far away, blends in | Bulk spins him; Space lets go |
 | Captain Eagle (`Hero1`) | Leader and fair fighter. His star shield blocks hits, bounces beams and can be thrown or dived with; he directs the police | Kite fires into the shield; aim the bounce |
 | Kite | Flyer. Solar beam | Captain Eagle raises the shield; each bounce adds 35% power |
-| Squall | Weather-caster. Lightning runs along Gecko's tongue; updrafts lift anyone | Bulk is lifted six stories up and slams where you aim |
+| Lightning Man | Fights with a long mallet. Shoots lightning from it, calls bolts down with it and swings it to jump high; lightning runs along Gecko's tongue | Knocks Bulk six stories up with the mallet, to slam where you aim |
 | Knox | Portal wizard. Blue and orange portals on any surface; hold E for a portal shield | Bulk falls through a portal and out of the sky where you aim |
 | Magnet | Pulls in metal, holds it as a shield, fires it | None yet |
 | Ice | Freezes, slides and builds walls | None yet |
@@ -48,6 +48,16 @@ His punches send people 50% further, and heavy ones throw them through walls. Li
 
 The numbers are in `Rules/RBCrawl.h` and `Rules/RBLine.h`.
 
+## Lightning Man
+| Do this | What happens |
+|---|---|
+| Left button | Mallet combo, from side to side |
+| Right button | Swings the mallet and lightning shoots from it. It jumps on to three more foes nearby, weaker each time. Shields bounce it and portals carry it |
+| V, or hold the left button | The large strike: overhead and down, and a bolt comes down from the sky where it lands |
+| E | Swings the mallet to jump over four times as high as usual. V on the way calls lightning down on the ground below |
+
+The numbers are in `Rules/RBLightning.h`.
+
 ## Leading the police
 Captain Eagle gives the six nearest officers their orders with R (Y on a gamepad).
 
@@ -77,7 +87,7 @@ Blocks only cover the front, and enough heavy blows break one. Enemies use the s
 Blows that land burst into a comic book bubble. Light punches say POP, BIFF or SMACK, heavy ones KLAM or WHAM, and a knockout or a slam gets the biggest. Yours are yellow, blue and red; purple ones with green letters are hits on you or by villains. Words, colors, sizes and how long they stay are in `Source/RumbleBorough/Rules/RBBubble.h`. No import is needed.
 
 ## Watching it play itself
-`UnrealEditor.exe RumbleBorough.uproject -game -Reel` plays a combo, a block, a gang fight, a run of swings, Gecko climbing and striking, the police following orders, and Bulk's throws and slam, writes the results to the log, and closes. `-Showcase` knocks buildings down instead.
+`UnrealEditor.exe RumbleBorough.uproject -game -Reel` plays a combo, a block, a gang fight, a run of swings, Gecko climbing and striking, the police following orders, Bulk's throws and slam, and Lightning Man's storm, writes the results to the log, and closes. `-Showcase` knocks buildings down instead.
 
 ## Camera
 The mouse or right stick turns the view, and the wheel sets how far back it sits. Press minus or plus to change the turning speed, and I to invert up and down; the game remembers all three. Only walls and ceilings bring the camera closer, and people and cars never do.
@@ -93,7 +103,7 @@ Everyone wears a plain body, colored by role. Only heroes and villains use the o
 
 | Role | Color | Bodies |
 |---|---|---|
-| Heroes | Blue, until a design is imported | Bulk in his own design or the oversize body, Gecko in his own design or the small body, Captain Eagle in his own design or the medium body, Kite, Squall, Knox and Ice slim, Magnet and Size medium |
+| Heroes | Blue, until a design is imported | Bulk in his own design or the oversize body, Gecko in his own design or the small body, Captain Eagle in his own design or the medium body, Kite, Knox and Ice slim, Lightning Man, Magnet and Size medium |
 | Villains | Red | The Landlord, oversize and as tall as a five-story building. Gang leaders with powers, oversize or medium |
 | Civilians | White, until the civilian design is imported | The finished civilian in seven shirt colors, or small, medium and slim bodies |
 | Police | Green, until the officer design is imported | The finished officer, or the medium body |
@@ -108,7 +118,7 @@ Every character has a power rating from 1 to 5 stars. Civilians have none.
 | 1 | Police, thugs | People, trash cans |
 | 2 | Gecko | Also planters and street signs |
 | 3 | Captain Eagle, Kite, Magnet, Ice, new gang leaders | Also cars, vans, street lights, traffic lights, trees and oversize characters |
-| 4 | Bulk, Squall, Knox, Size, later gang leaders | Also buses |
+| 4 | Bulk, Lightning Man, Knox, Size, later gang leaders | Also buses |
 | 5 | The Landlord | Everything above, and hits hardest |
 
 Stars also set health, punches and all damage to people and buildings. The numbers are in `Source/RumbleBorough/Rules/RBStars.h`. To move someone, add this to `Config/DefaultGame.ini`:
@@ -168,10 +178,10 @@ Thugs drive pickups with a gunman in the back, and some of the gunmen are aliens
 The road east crosses a river on a bridge held up by two stone towers. Break a tower and the part it held falls into the water with everything on it. Vehicles that go in sink. People wash up on the nearer bank.
 
 ## Adding your own designs
-In the editor's Content Browser, make a folder called `Custom`, import a design into it, and name it after its slot: `Bulk`, `Gecko`, `Hero1`, `Kite`, `Squall`, `Knox`, `Magnet`, `Frost`, `Giant`, `Boss`, `Villain`, `Civilian`, `Officer`, `Thug` or `Alien`. That character then wears it, scaled to fit.
+In the editor's Content Browser, make a folder called `Custom`, import a design into it, and name it after its slot: `Bulk`, `Gecko`, `Hero1`, `Kite`, `Lightning`, `Knox`, `Magnet`, `Frost`, `Giant`, `Boss`, `Villain`, `Civilian`, `Officer`, `Thug` or `Alien`. That character then wears it, scaled to fit.
 
 - **On a plain body's skeleton:** import it with the skeleton from `/Game/Bodies` for its size, and it uses all of that body's moves. Add a clip such as `Bulk_Attack` to `Custom` to replace just that one.
-- **On its own skeleton:** bring its own clips, named `<Slot>_Idle`, `_Walk`, `_Run`, `_Panic`, `_Wave`, `_Jump`, `_Fall`, `_Land`, `_Attack`, `_AttackB`, `_Guard`, `_Hit`, `_Lift`, `_Hold`, `_Throw`, `_Lower`, `_Scoop`, `_Cradle`, `_SetDown`, `_Held`, `_Cradled`, `_Rip`, `_Bat`, `_Swing`, `_Aim` and `_Shoot`. Bulk also has `_Pitch` and `_Spin`, and Gecko `_Dangle`, `_Lash`, `_Cling` and `_Crawl`. Name the lowest spine bone `spine_01` so arms and legs can move separately. Use in-place clips. Missing ones fall back to the closest match.
+- **On its own skeleton:** bring its own clips, named `<Slot>_Idle`, `_Walk`, `_Run`, `_Panic`, `_Wave`, `_Jump`, `_Fall`, `_Land`, `_Attack`, `_AttackB`, `_Guard`, `_Hit`, `_Lift`, `_Hold`, `_Throw`, `_Lower`, `_Scoop`, `_Cradle`, `_SetDown`, `_Held`, `_Cradled`, `_Rip`, `_Bat`, `_Swing`, `_Aim` and `_Shoot`. Bulk also has `_Pitch` and `_Spin`, Gecko `_Dangle`, `_Lash`, `_Cling` and `_Crawl`, and Lightning Man `_Mallet`, `_MalletB`, `_Smash` and `_Upswing`. Name the lowest spine bone `spine_01` so arms and legs can move separately. Use in-place clips. Missing ones fall back to the closest match.
 - **With no skeleton:** it moves as one solid piece.
 
 If a design faces the wrong way, set this for its class in `Config/DefaultGame.ini`:
@@ -194,6 +204,7 @@ Street gang, getaway trucks, runaway bus, bank robbery, rooftop rescue, then the
 - `Rules/RBBubble.h`: the comic hit bubbles. Tests: `Tests/bubble_test.cpp`. The letters in `RBInkLetters.h` come from the font Bangers through `Tools/bake_lettering.py`; its licence is in `Art/Lettering/OFL.txt`.
 - `Rules/RBLine.h`: the grapple swing. Tests: `Tests/line_test.cpp`.
 - `Rules/RBCrawl.h`: Gecko's wall crawling, tongue and hiding. Tests: `Tests/crawl_test.cpp`. `RBGecko` uses it.
+- `Rules/RBLightning.h`: Lightning Man's mallet jump, shots and bolts. Tests: `Tests/lightning_test.cpp`. `RBLightning` uses it, and `RBWeapon` draws the mallet.
 - `Rules/RBMind.h`: how crowds take turns and pick targets. Tests: `Tests/mind_test.cpp`.
 - `Rules/RBSquad.h`: what the police do when Captain Eagle points somewhere. Tests: `Tests/squad_test.cpp`.
 - `Rules/RBShield.h`: how the thrown shield flies. Tests: `Tests/shield_test.cpp`.

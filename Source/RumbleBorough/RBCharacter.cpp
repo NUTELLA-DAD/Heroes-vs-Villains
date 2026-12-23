@@ -165,7 +165,8 @@ void ARBCharacter::WearRigged(USkeletalMesh* Rigged, const FString& Package, flo
 	static const TCHAR* Suffixes[] = { TEXT("_Idle"), TEXT("_Walk"), TEXT("_Run"), TEXT("_Panic"), TEXT("_Wave"), TEXT("_Jump"), TEXT("_Fall"), TEXT("_Land"), TEXT("_Attack"), TEXT("_AttackB"), TEXT("_Guard"), TEXT("_Hit"),
 		TEXT("_Lift"), TEXT("_Hold"), TEXT("_Throw"), TEXT("_Lower"), TEXT("_Scoop"), TEXT("_Cradle"), TEXT("_SetDown"), TEXT("_Held"), TEXT("_Cradled"), TEXT("_Rip"), TEXT("_Bat"), TEXT("_Swing"), TEXT("_Aim"), TEXT("_Shoot"),
 		TEXT("_Stance"), TEXT("_Jab"), TEXT("_Cross"), TEXT("_Uppercut"), TEXT("_Kick"), TEXT("_Heavy"), TEXT("_Block"), TEXT("_BlockHit"), TEXT("_Dodge"), TEXT("_HitB"), TEXT("_Down"), TEXT("_GetUp"), TEXT("_Pitch"), TEXT("_Spin"),
-		TEXT("_Dangle"), TEXT("_Lash"), TEXT("_Cling"), TEXT("_Crawl") };
+		TEXT("_Dangle"), TEXT("_Lash"), TEXT("_Cling"), TEXT("_Crawl"),
+		TEXT("_Mallet"), TEXT("_MalletB"), TEXT("_Smash"), TEXT("_Upswing") };
 	static_assert(UE_ARRAY_COUNT(Suffixes) == RB::MoveCount, "one suffix per move, in the order of RB::EMove");
 	const FRBPlainBody& Plain = PlainBodies[static_cast<int32>(BodyType)];
 	TArray<UAnimSequence*> Clips;

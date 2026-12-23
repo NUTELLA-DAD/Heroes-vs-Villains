@@ -10,6 +10,7 @@
 #include "RBGameMode.h"
 #include "RBGecko.h"
 #include "RBHero.h"
+#include "RBLightning.h"
 #include "RBNpc.h"
 #include "RBWeapon.h"
 
@@ -17,9 +18,9 @@ DEFINE_LOG_CATEGORY_STATIC(LogRBReel, Log, All);
 
 namespace
 {
-	enum : int32 { Combos, Guarding, GangFight, Swinging, Climbing, Leading, Strength, SceneCount };
-	const TCHAR* Names[SceneCount] = { TEXT("combos"), TEXT("block and parry"), TEXT("gang fight"), TEXT("swinging"), TEXT("climbing"), TEXT("leading the police"), TEXT("strength") };
-	constexpr float Lengths[SceneCount] = { 9.f, 10.f, 18.f, 15.f, 17.f, 24.f, 17.f };
+	enum : int32 { Combos, Guarding, GangFight, Swinging, Climbing, Leading, Strength, Storm, SceneCount };
+	const TCHAR* Names[SceneCount] = { TEXT("combos"), TEXT("block and parry"), TEXT("gang fight"), TEXT("swinging"), TEXT("climbing"), TEXT("leading the police"), TEXT("strength"), TEXT("storm") };
+	constexpr float Lengths[SceneCount] = { 9.f, 10.f, 18.f, 15.f, 17.f, 24.f, 17.f, 14.f };
 }
 
 ARBReel::ARBReel()
@@ -64,7 +65,7 @@ void ARBReel::Begin(int32 Next)
 		PC->ConsoleCommand(TEXT("quit"));
 		return;
 	}
-	PC->Play(Scene == Swinging || Scene == Climbing ? 1 : Scene == Strength ? 0 : 2);
+	PC->Play(Scene == Swinging || Scene == Climbing ? 1 : Scene == Strength ? 0 : Scene == Storm ? 4 : 2);
 	Star = Cast<ARBHero>(PC->GetPawn());
 	for (ARBHero* One : Mode->Heroes) if (One && One != Star.Get()) One->SetActorLocation(FVector(-RB::Shore + 350, -3000 + 300 * FMath::RandRange(0, 5), 200), false, nullptr, ETeleportType::TeleportPhysics);
 	Stage = Scene == Swinging ? FVector(-RB::HalfX + 1500, 0, 110) : FVector(2000, 0, 110);
@@ -91,7 +92,7 @@ void ARBReel::Begin(int32 Next)
 	Blows = Star->GetBlowCount();
 	if (Scene == Combos) for (int32 I = 0; I < 3; ++I) Thug(FVector(330 + I * 260, (I % 2 ? 170 : -60), 0), 0);
 	if (Scene == Guarding) for (int32 I = 0; I < 3; ++I) Thug(FVector(420, (I - 1) * 260, 0), 0);
-	if (Scene == GangFight || Scene == Strength) for (int32 I = 0; I < 9; ++I) Thug(FVector(900 + 130 * (I % 3), (I / 3 - 1) * 330, 0), I % 4 == 3 ? 2 : 1);
+	if (Scene == GangFight || Scene == Strength || Scene == Storm) for (int32 I = 0; I < 9; ++I) Thug(FVector(900 + 130 * (I % 3), (I / 3 - 1) * 330, 0), I % 4 == 3 ? 2 : 1);
 	if (Scene == Leading)
 	{
 		for (int32 I = 0; I < 4; ++I) Thug(FVector(1300 + 200 * (I / 2), (I % 2 ? 200 : -200), 0), I % 2);
@@ -223,6 +224,26 @@ FRBInput ARBReel::Strongman(float DeltaSeconds)
 	return In;
 }
 
+// Lightning Man: shots, a mallet jump with a strike from the air, a large strike on the ground, then a combo.
+FRBInput ARBReel::CallStorm(float DeltaSeconds)
+{
+	FRBInput In;
+	const ARBLightning* Man = Cast<ARBLightning>(Star.Get());
+	if (!Man) return In;
+	auto At = [this](float When) { return Before < When && Clock >= When; };
+	APlayerController* PC = GetWorld()->GetFirstPlayerController();
+	const ARBCharacter* Foe = RBCombat::NearestFoe(Star.Get(), 6000.f);
+	if (PC && Foe) PC->SetControlRotation(FMath::RInterpTo(PC->GetControlRotation(), (Foe->GetActorLocation() - Star->GetActorLocation()).Rotation(), DeltaSeconds, 6.f));
+	In.bSecondaryPressed = At(1.f) || At(1.7f) || At(2.4f);
+	In.bGrabPressed = At(4.f);
+	In.Move.Y = Clock > 3.8f && Clock < 5.f ? 1.0 : 0.0;
+	In.bHeavyPressed = At(5.f) || At(8.f);
+	In.bPrimaryPressed = In.bPrimary = At(9.5f) || At(9.75f) || At(10.f) || At(10.3f);
+	Highest = FMath::Max(Highest, Star->GetActorLocation().Z);
+	if (At(13.f)) UE_LOG(LogRBReel, Display, TEXT("Lightning Man: %d shots that jumped %d times, %d bolts called down, highest %.0f cm"), Man->GetShots(), Man->GetArcs(), Man->GetBolts(), Highest);
+	return In;
+}
+
 void ARBReel::LogSquad(const TCHAR* When) const
 {
 	int32 Orders[5] = {}, Out = 0;
@@ -272,7 +293,7 @@ FRBInput ARBReel::Lead(float DeltaSeconds)
 void ARBReel::Film(float DeltaSeconds)
 {
 	APlayerController* PC = GetWorld()->GetFirstPlayerController();
-	const bool bOwnView = Scene == GangFight || Scene == Swinging || Scene == Climbing || Scene == Leading || Scene == Strength;
+	const bool bOwnView = Scene == GangFight || Scene == Swinging || Scene == Climbing || Scene == Leading || Scene == Strength || Scene == Storm;
 	AActor* Wanted = bOwnView ? static_cast<AActor*>(Star.Get()) : this;
 	PC->bAutoManageActiveCameraTarget = false;
 	if (PC->GetViewTarget() != Wanted) PC->SetViewTarget(Wanted);
@@ -291,7 +312,7 @@ void ARBReel::Tick(float DeltaSeconds)
 	Before = Clock;
 	Clock += DeltaSeconds;
 	if (Clock > Lengths[Scene]) { Begin(Scene + 1); return; }
-	const FRBInput In = Scene == Combos ? Script(DeltaSeconds) : Scene == Swinging ? AutoSwing(DeltaSeconds) : Scene == Climbing ? Climb(DeltaSeconds) : Scene == Leading ? Lead(DeltaSeconds) : Scene == Strength ? Strongman(DeltaSeconds) : AutoFight(DeltaSeconds);
+	const FRBInput In = Scene == Combos ? Script(DeltaSeconds) : Scene == Swinging ? AutoSwing(DeltaSeconds) : Scene == Climbing ? Climb(DeltaSeconds) : Scene == Leading ? Lead(DeltaSeconds) : Scene == Strength ? Strongman(DeltaSeconds) : Scene == Storm ? CallStorm(DeltaSeconds) : AutoFight(DeltaSeconds);
 	Star->Drive(In, DeltaSeconds);
 	BestCombo = FMath::Max(BestCombo, Star->GetComboHits());
 	TopSpeed = FMath::Max(TopSpeed, Star->GetVelocity().Size());

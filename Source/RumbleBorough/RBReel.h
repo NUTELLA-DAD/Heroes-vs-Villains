@@ -32,6 +32,7 @@ private:
 	// Gecko jumps at a wall, crawls up and along it, strikes from there, flings someone, blends in and leaps off.
 	FRBInput Climb(float DeltaSeconds);
 	FRBInput Strongman(float DeltaSeconds);
+	FRBInput CallStorm(float DeltaSeconds);
 	// Captain Eagle sends the police to attack, then hold a point, then rallies them, and throws and dives with his shield.
 	FRBInput Lead(float DeltaSeconds);
 	void LogSquad(const TCHAR* When) const;

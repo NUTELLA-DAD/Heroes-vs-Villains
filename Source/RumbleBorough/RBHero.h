@@ -206,24 +206,6 @@ private:
 	float NovaIn = 0.f;
 };
 
-// The weather-caster. Calls lightning, which runs along Gecko's tongue, and lifts friends and foes on an updraft.
-UCLASS()
-class ARBSquall : public ARBHero
-{
-	GENERATED_BODY()
-public:
-	ARBSquall();
-protected:
-	virtual void BuildBody() override;
-	virtual void UsePowers(const FRBInput& Input, float DeltaSeconds) override;
-	virtual void PartnerMove() override;
-private:
-	void CallLightning(const FVector& At);
-	void Updraft(const FVector& At);
-	float BoltIn = 0.f;
-	float GustIn = 0.f;
-};
-
 // The portal wizard. Opens a linked pair on any surface, and holds one up as a shield that sends shots out of the other.
 UCLASS()
 class ARBKnox : public ARBHero

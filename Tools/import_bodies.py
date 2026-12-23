@@ -13,6 +13,7 @@ HEIGHTS = {"Small": 162, "Medium": 179, "Slim": 189, "Large": 211}
 MOVES = ("Idle", "Walk", "Run", "Panic", "Wave", "Jump", "Fall", "Land", "Attack", "AttackB", "Guard", "Hit",
          "Lift", "Hold", "Throw", "Lower", "Scoop", "Cradle", "SetDown", "Held", "Cradled", "Rip", "Bat", "Swing", "Aim", "Shoot",
          "Stance", "Jab", "Cross", "Uppercut", "Kick", "Heavy", "Block", "BlockHit", "Dodge", "HitB", "Down", "GetUp")
+EXTRA = {"Medium": ("Mallet", "MalletB", "Smash", "Upswing")}  # for whoever fights with a mallet
 tools = unreal.AssetToolsHelpers.get_asset_tools()
 
 
@@ -64,10 +65,10 @@ for name, height in HEIGHTS.items():
     slots = [str(m.get_editor_property("material_slot_name")) for m in mesh.get_editor_property("materials")]
     if not any("Dark" in s for s in slots) or not any("Main" in s for s in slots):
         complain(f"{name} needs Main and Dark material slots, found {slots}")
-    for move in MOVES:
+    for move in MOVES + EXTRA.get(name, ()):
         clip_name = f"{name}_{move}"
         bring_in(os.path.join(SOURCE, clip_name + ".fbx"), mesh.get_editor_property("skeleton"))
         if not isinstance(unreal.EditorAssetLibrary.load_asset(f"{TARGET}/{clip_name}"), unreal.AnimSequence):
             complain(f"{clip_name} did not import as an animation")
 unreal.EditorAssetLibrary.save_directory(TARGET)
-unreal.log(f"Bodies: {len(HEIGHTS)} bodies with {len(MOVES)} moves each, {bad} problems")
+unreal.log(f"Bodies: {len(HEIGHTS)} bodies with at least {len(MOVES)} moves each, {bad} problems")

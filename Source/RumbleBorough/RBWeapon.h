@@ -9,9 +9,9 @@ class ARBCharacter;
 class USceneComponent;
 
 UENUM()
-enum class ERBWeapon : uint8 { None, Bat, Pipe, Pistol, RayGun };
+enum class ERBWeapon : uint8 { None, Bat, Pipe, Pistol, RayGun, Mallet };
 
-// Something small carried in the right hand: a bat or pipe to swing, or a pistol or ray gun to shoot.
+// Something small carried in the right hand: a bat or pipe to swing, a pistol or ray gun to shoot, or Lightning Man's mallet.
 // Ticks after animation, so it never trails behind the hand.
 UCLASS()
 class URBWeapon : public UActorComponent
@@ -28,7 +28,9 @@ public:
 
 	bool IsArmed() const { return Kind != ERBWeapon::None; }
 	bool IsMetal() const { return IsGun() || Kind == ERBWeapon::Pipe; }
-	// Knocked out of the hand, for good.
+	// The middle of the mallet's head.
+	FVector MalletHead() const;
+	// Knocked out of the hand, for good. Nobody gets the mallet away from its owner.
 	void Knock(const FVector& Velocity);
 	void SetAiming(bool bInAiming) { bAiming = bInAiming; }
 	bool IsAiming() const { return bAiming; }
@@ -45,6 +47,8 @@ private:
 	ARBCharacter* Me() const;
 	void Strike();
 	FVector Muzzle() const;
+	// Turns the mallet in the hand so its head always meets what it is swung at. Returns how far, in radians.
+	double TurnMallet(const FVector& At, const FVector& Along, float DeltaSeconds);
 
 	UPROPERTY() TObjectPtr<USceneComponent> Prop;
 	ERBWeapon Kind = ERBWeapon::None;
@@ -52,4 +56,6 @@ private:
 	float SwingLeft = 0.f;
 	float ShotLeft = 0.f;
 	bool bAiming = false;
+	double Turned = 0.0;
+	FVector LastHead = FVector::ZeroVector; // from the middle of its owner
 };
