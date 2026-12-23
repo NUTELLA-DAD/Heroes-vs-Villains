@@ -508,7 +508,8 @@ bool ARBLatch::FindHook(const FVector& Ahead, FVector& OutHook) const
 		if (Score > Best) { Best = Score; OutHook = Hit.ImpactPoint; }
 	};
 	Try(Aim);
-	for (const double Climb : { 22.0, 34.0, 46.0, 58.0, 70.0 })
+	// The steepest one is for someone standing right up against a wall.
+	for (const double Climb : { 22.0, 34.0, 46.0, 58.0, 70.0, 86.0 })
 	{
 		for (const double Side : { 0.0, 14.0, -14.0, 28.0, -28.0, 45.0, -45.0, 65.0, -65.0 }) Try(FRotator(Climb, Ahead.Rotation().Yaw + Side, 0).Vector());
 	}
@@ -584,8 +585,44 @@ void ARBLatch::Swing(const FRBInput& Input, float DeltaSeconds)
 	if (FVector::Dist(Now, Asked) > 120.0) Line.Velocity = { Now.X, Now.Y, Now.Z };
 	const FVector Push = (Fore * FMath::Max(0.35, Input.Move.Y) + Side * Input.Move.X * 0.8).GetClampedToMaxSize(1.0);
 	const FVector Here = GetActorLocation();
+	// Held back by a wall or the street, the line must not reel in without them, or it would yank them along to catch up.
+	Line.Length = FMath::Max(Line.Length, FVector::Dist(Here, FVector(Line.Pivot.X, Line.Pivot.Y, Line.Pivot.Z)));
 	const RB::FVec3 Next = Line.Step({ Here.X, Here.Y, Here.Z }, { Push.X, Push.Y, 0 }, DeltaSeconds);
-	Asked = (FVector(Next.X, Next.Y, Next.Z) - Here) / FMath::Max(0.001f, DeltaSeconds);
+	Asked = ((FVector(Next.X, Next.Y, Next.Z) - Here) / FMath::Max(0.001f, DeltaSeconds)).GetClampedToMaxSize(RB::FLine::TopSpeed);
+	// Skim along the street and run up walls, instead of stopping dead against them.
+	FHitResult Block;
+	FCollisionQueryParams Params;
+	Params.AddIgnoredActor(this);
+	const FCollisionObjectQueryParams Solid(ECC_WorldStatic);
+	if (GetWorld()->SweepSingleByObjectType(Block, Here, Here + Asked * 0.12, FQuat::Identity, Solid, FCollisionShape::MakeSphere(60.f), Params) && !Block.bStartPenetrating)
+	{
+		const double Into = -Asked.Dot(Block.ImpactNormal);
+		if (Into > 0.0)
+		{
+			const bool bWall = FMath::Abs(Block.ImpactNormal.Z) < 0.5;
+			const FVector Along = Asked + Block.ImpactNormal * Into + (bWall ? FVector(0, 0, Into * 0.7) : FVector::ZeroVector);
+			Asked = Along.GetSafeNormal() * Asked.Size();
+			// Enough to get up a wall, not enough to be fired over the rooftops.
+			if (bWall) Asked.Z = FMath::Min(Asked.Z, 1400.0);
+			if (bWall && -Fore.Dot(Block.ImpactNormal) > 0.6)
+			{
+				// Facing the wall, keep climbing for as long as the line is held, so there is always a way over it.
+				Asked.Z = FMath::Max(Asked.Z, 1200.0);
+				FHitResult Edge;
+				const FVector Over = Here + FVector(0, 0, 170);
+				const bool bTop = !GetWorld()->LineTraceSingleByObjectType(Edge, Over, Over + Fore * 260.0, Solid, Params);
+				if (bTop || Here.Z > Line.Pivot.Z - 260.0)
+				{
+					// Over the edge of the roof, or as high as this hook goes: hop off, and catch the next one from up there.
+					LetGo(false);
+					Move->Velocity = Fore * (bTop ? 750.0 : 150.0) + FVector(0, 0, bTop ? 900.0 : 1250.0);
+					SearchIn = bTop ? 0.45f : 0.12f;
+					return;
+				}
+			}
+			Line.Velocity = { Asked.X, Asked.Y, Asked.Z };
+		}
+	}
 	Move->Velocity = Asked;
 	SetActorRotation(FMath::RInterpTo(GetActorRotation(), FRotator(0, Asked.Rotation().Yaw, 0), DeltaSeconds, 9.f));
 	// Past the top of the arc there is nothing left to gain, so the line lets go by itself.
