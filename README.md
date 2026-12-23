@@ -52,7 +52,7 @@ Blocks only cover the front, and enough heavy blows break one. Enemies use the s
 Blows that land burst into a comic book bubble. Light punches say POP, BIFF or SMACK, heavy ones KLAM or WHAM, and a knockout or a slam gets the biggest. Yours are yellow, blue and red; purple ones with green letters are hits on you or by villains. Words, colors, sizes and how long they stay are in `Source/RumbleBorough/Rules/RBBubble.h`. No import is needed.
 
 ## Watching it play itself
-`UnrealEditor.exe RumbleBorough.uproject -game -Reel` plays a combo, a block, a gang fight and a run of swings, writes the results to the log, and closes. `-Showcase` knocks buildings down instead.
+`UnrealEditor.exe RumbleBorough.uproject -game -Reel` plays a combo, a block, a gang fight, a run of swings and the police following orders, writes the results to the log, and closes. `-Showcase` knocks buildings down instead.
 
 ## Camera
 The mouse or right stick turns the view, and the wheel sets how far back it sits. Press minus or plus to change the turning speed, and I to invert up and down; the game remembers all three. Only walls and ceilings bring the camera closer, and people and cars never do.

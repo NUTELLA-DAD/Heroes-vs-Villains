@@ -971,9 +971,15 @@ void ARBHero1::FlyMirror(float DeltaSeconds)
 void ARBHero1::SmackWith(ARBCharacter* Foe, const FVector& Way)
 {
 	Smacked.Add(Foe);
+	const float Before = Foe->Health;
 	Foe->TakeHit(Flight.Hurt() * Damage(), Way.GetSafeNormal2D() * 700.0 + FVector(0, 0, 300), this);
 	Flight.Hit();
-	if (ARBWorldFx* Fx = ARBWorldFx::Get(GetWorld())) Fx->Dust(Foe->GetActorLocation() + FVector(0, 0, 30), 45.f, FLinearColor(1.f, 0.86f, 0.35f));
+	if (ARBWorldFx* Fx = ARBWorldFx::Get(GetWorld())) 
+	{
+		const FVector At = Foe->GetActorLocation() + FVector(0, 0, 30);
+		Fx->Dust(At, 45.f, FLinearColor(1.f, 0.86f, 0.35f));
+		if (Foe->Health < Before) Fx->Smack(At, Foe->IsOut() ? RB::EHit::Finish : RB::EHit::Heavy, this, Foe);
+	}
 }
 
 void ARBHero1::Bounce()
