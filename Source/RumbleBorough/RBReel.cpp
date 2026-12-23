@@ -47,6 +47,7 @@ void ARBReel::Begin(int32 Next)
 	Crew.Empty();
 	for (const TWeakObjectPtr<ARBNpc>& One : Officers) if (One.IsValid()) One->Destroy();
 	Officers.Empty();
+	if (Bystander.IsValid()) Bystander->Destroy();
 	ShieldHits = 0;
 	bCaught = bDived = false;
 	Scene = Next;
@@ -67,6 +68,9 @@ void ARBReel::Begin(int32 Next)
 	for (ARBHero* One : Mode->Heroes) if (One && One != Star.Get()) One->SetActorLocation(FVector(-RB::Shore + 350, -3000 + 300 * FMath::RandRange(0, 5), 200), false, nullptr, ETeleportType::TeleportPhysics);
 	Stage = Scene == Swinging ? FVector(-RB::HalfX + 1500, 0, 110) : FVector(2000, 0, 110);
 	Star->SetActorLocation(Stage, false, nullptr, ETeleportType::TeleportPhysics);
+	// Whatever happened to them in the last scene stays there.
+	UE_LOG(LogRBReel, Display, TEXT("Before %s: %s"), Names[Scene], *Star->Condition());
+	Star->Recover();
 	PC->SetControlRotation(FRotator(-6, 0, 0));
 	Blows = Star->GetBlowCount();
 	if (Scene == Combos) for (int32 I = 0; I < 3; ++I) Thug(FVector(330 + I * 260, (I % 2 ? 170 : -60), 0), 0);
@@ -77,6 +81,8 @@ void ARBReel::Begin(int32 Next)
 		for (int32 I = 0; I < 4; ++I) Thug(FVector(1300 + 200 * (I / 2), (I % 2 ? 200 : -200), 0), I % 2);
 		for (int32 I = 0; I < 5; ++I) Officers.Add(ARBNpc::Spawn(GetWorld(), ERBTeam::Police, Stage + FVector(-350 - 150 * (I / 2), (I % 2 ? 200 : -200), 0)));
 	}
+	// Someone right in the line of sight, who must not draw the order away from the gang.
+	if (Scene == Leading) Bystander = ARBNpc::Spawn(GetWorld(), ERBTeam::Civilian, Stage + FVector(420, 40, 0));
 	Look = Stage + FVector(150, 0, 20);
 	UE_LOG(LogRBReel, Display, TEXT("Scene: %s"), Names[Scene]);
 }
@@ -209,6 +215,7 @@ FRBInput ARBReel::Lead(float DeltaSeconds)
 	ShieldHits = FMath::Max(ShieldHits, Captain->GetFlight().Hits);
 	bCaught |= Clock > 2.f && !Captain->GetFlight().bOut;
 	bDived |= Captain->IsDiving();
+	if (In.bCommandPressed) UE_LOG(LogRBReel, Display, TEXT("Giving an order: %s"), *Star->Condition());
 	if (At(1.5f)) LogSquad(TEXT("Told to attack"));
 	if (At(8.f)) LogSquad(TEXT("After the attack"));
 	if (At(11.5f)) LogSquad(TEXT("Told to hold"));
@@ -236,11 +243,11 @@ void ARBReel::Film(float DeltaSeconds)
 void ARBReel::Tick(float DeltaSeconds)
 {
 	Super::Tick(DeltaSeconds);
-	if (Scene < 0) { Clock += DeltaSeconds; if (Clock > 1.5f) Begin(0); return; }
+	if (Scene < 0) { Clock += DeltaSeconds; if (Clock > 1.5f) { FParse::Value(FCommandLine::Get(), TEXT("ReelScene="), Only); Begin(FMath::Clamp(Only, 0, SceneCount - 1)); } return; }
 	if (Scene >= SceneCount || !Star.IsValid()) return;
 	Before = Clock;
 	Clock += DeltaSeconds;
-	if (Clock > Lengths[Scene]) { Begin(Scene + 1); return; }
+	if (Clock > Lengths[Scene]) { Begin(Only >= 0 ? static_cast<int32>(SceneCount) : Scene + 1); return; }
 	const FRBInput In = Scene == Combos ? Script(DeltaSeconds) : Scene == Swinging ? AutoSwing(DeltaSeconds) : Scene == Leading ? Lead(DeltaSeconds) : Scene == Strength ? Strongman(DeltaSeconds) : AutoFight(DeltaSeconds);
 	Star->Drive(In, DeltaSeconds);
 	BestCombo = FMath::Max(BestCombo, Star->GetComboHits());
