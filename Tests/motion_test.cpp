@@ -60,6 +60,9 @@ int main()
 	for (int I = 0; I < 120; ++I) Plain.Update(EMove::Crawl, 360, 1 / 60.f);
 	Check(W(Plain, EMove::Fall) > 0.99f, "a body that can not crawl just hangs in the air");
 
+	for (int I = 0; I < 120; ++I) Plain.Update(EMove::Mallet, 0, 1 / 60.f);
+	Check(W(Plain, EMove::Attack) > 0.99f, "a body with no mallet swing punches instead");
+
 	FMotionMix Climber = Full();
 	Climber.CrawlCycle = 89.6f;
 	const int Crawl = static_cast<int>(EMove::Crawl);

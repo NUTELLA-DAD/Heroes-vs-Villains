@@ -888,7 +888,7 @@ void ARBGecko::Companion(float DeltaSeconds)
 	LetGo(false);
 	StopZip();
 	if (bClinging) Unstick(Out * 200.0, 0.f);
-	// Switched away from with someone on the tongue: he keeps hold of them, for Bulk to swing or Squall to strike.
+	// Switched away from with someone on the tongue: he keeps hold of them, for Bulk to swing or Lightning Man to strike.
 	if (ARBCharacter* Caught = Snagged.Get())
 	{
 		DropCatch();

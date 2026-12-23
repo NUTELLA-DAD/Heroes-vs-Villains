@@ -12,7 +12,8 @@
 namespace RB
 {
 	enum class EMove { Idle, Walk, Run, Panic, Wave, Jump, Fall, Land, Attack, AttackB, Guard, Hit, Lift, Hold, Throw, Lower, Scoop, Cradle, SetDown, Held, Cradled, Rip, Bat, Swing, Aim, Shoot,
-		Stance, Jab, Cross, Uppercut, Kick, Heavy, Block, BlockHit, Dodge, HitB, Down, GetUp, Pitch, Spin, Dangle, Lash, Cling, Crawl, Count };
+		Stance, Jab, Cross, Uppercut, Kick, Heavy, Block, BlockHit, Dodge, HitB, Down, GetUp, Pitch, Spin, Dangle, Lash, Cling, Crawl,
+		Mallet, MalletB, Smash, Upswing, Count };
 	constexpr int MoveCount = static_cast<int>(EMove::Count);
 
 	// Walk, Run and Panic share one step cycle.
@@ -24,7 +25,8 @@ namespace RB
 		{
 		case EMove::Jump: case EMove::Land: case EMove::Attack: case EMove::AttackB: case EMove::Hit: case EMove::Lift: case EMove::Throw:
 		case EMove::Lower: case EMove::Scoop: case EMove::SetDown: case EMove::Rip: case EMove::Swing: case EMove::Shoot:
-		case EMove::Jab: case EMove::Cross: case EMove::Uppercut: case EMove::Kick: case EMove::Heavy: case EMove::BlockHit: case EMove::Dodge: case EMove::HitB: case EMove::Down: case EMove::GetUp: case EMove::Pitch: case EMove::Lash: return true;
+		case EMove::Jab: case EMove::Cross: case EMove::Uppercut: case EMove::Kick: case EMove::Heavy: case EMove::BlockHit: case EMove::Dodge: case EMove::HitB: case EMove::Down: case EMove::GetUp: case EMove::Pitch: case EMove::Lash:
+		case EMove::Mallet: case EMove::MalletB: case EMove::Smash: case EMove::Upswing: return true;
 		default: return false;
 		}
 	}
@@ -127,6 +129,10 @@ namespace RB
 			Redirect(Goal, EMove::Lash, EMove::Attack);
 			Redirect(Goal, EMove::Crawl, EMove::Cling);
 			Redirect(Goal, EMove::Cling, EMove::Fall);
+			Redirect(Goal, EMove::Mallet, EMove::Attack);
+			Redirect(Goal, EMove::MalletB, EMove::AttackB);
+			Redirect(Goal, EMove::Smash, EMove::Heavy);
+			Redirect(Goal, EMove::Upswing, EMove::Uppercut);
 			Redirect(Goal, EMove::Jab, EMove::AttackB);
 			for (const EMove M : { EMove::Cross, EMove::Uppercut, EMove::Kick, EMove::Heavy }) Redirect(Goal, M, EMove::Attack);
 			Redirect(Goal, EMove::BlockHit, EMove::Block);

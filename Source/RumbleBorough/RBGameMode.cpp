@@ -13,6 +13,7 @@
 #include "RBDirector.h"
 #include "RBGecko.h"
 #include "RBHero.h"
+#include "RBLightning.h"
 #include "RBNpc.h"
 #include "RBReel.h"
 #include "RBShowcase.h"
@@ -39,7 +40,7 @@ void ARBGameMode::StartPlay()
 		return;
 	}
 
-	UClass* Classes[] = { ARBBulk::StaticClass(), ARBGecko::StaticClass(), ARBHero1::StaticClass(), ARBKite::StaticClass(), ARBSquall::StaticClass(), ARBKnox::StaticClass(),
+	UClass* Classes[] = { ARBBulk::StaticClass(), ARBGecko::StaticClass(), ARBHero1::StaticClass(), ARBKite::StaticClass(), ARBLightning::StaticClass(), ARBKnox::StaticClass(),
 		ARBMagnet::StaticClass(), ARBFrost::StaticClass(), ARBGiant::StaticClass() };
 	for (int32 I = 0; I < static_cast<int32>(UE_ARRAY_COUNT(Classes)); ++I)
 	{

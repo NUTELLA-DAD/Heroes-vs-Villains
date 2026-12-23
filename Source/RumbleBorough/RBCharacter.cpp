@@ -32,7 +32,7 @@ static const FRBPlainBody PlainBodies[] = {
 	{ TEXT("Small"), 162.0, 85.f, 293.f }, { TEXT("Medium"), 179.0, 90.f, 308.f }, { TEXT("Slim"), 189.0, 110.f, 377.f }, { TEXT("Large"), 211.0, 104.f, 357.f } };
 
 // Finished designs from Art/Designs with their own skeletons, and the ground one of their walk or run cycles covers.
-static const FRBPlainBody Designs[] = { { TEXT("Thug"), 179.0, 93.f, 319.f }, { TEXT("Alien"), 179.0, 78.f, 270.f }, { TEXT("Civilian"), 179.0, 93.f, 318.f }, { TEXT("Officer"), 179.0, 90.f, 309.f }, { TEXT("Hero1"), 179.0, 87.f, 298.f }, { TEXT("Bulk"), 211.0, 103.f, 355.f },
+static const FRBPlainBody Designs[] = { { TEXT("Thug"), 179.0, 93.f, 319.f }, { TEXT("Alien"), 179.0, 78.f, 270.f }, { TEXT("Civilian"), 179.0, 93.f, 318.f }, { TEXT("Officer"), 179.0, 90.f, 309.f }, { TEXT("Hero1"), 179.0, 87.f, 298.f }, { TEXT("Bulk"), 211.0, 103.f, 355.f }, { TEXT("Lightning"), 179.0, 84.f, 290.f },
 	// Made 179 cm tall like the others but worn at the small size, and his steps shrink with him.
 	{ TEXT("Gecko"), 162.0, 74.f, 256.f } };
 static const FRBPlainBody* FindDesign(const FString& Name)
@@ -165,7 +165,8 @@ void ARBCharacter::WearRigged(USkeletalMesh* Rigged, const FString& Package, flo
 	static const TCHAR* Suffixes[] = { TEXT("_Idle"), TEXT("_Walk"), TEXT("_Run"), TEXT("_Panic"), TEXT("_Wave"), TEXT("_Jump"), TEXT("_Fall"), TEXT("_Land"), TEXT("_Attack"), TEXT("_AttackB"), TEXT("_Guard"), TEXT("_Hit"),
 		TEXT("_Lift"), TEXT("_Hold"), TEXT("_Throw"), TEXT("_Lower"), TEXT("_Scoop"), TEXT("_Cradle"), TEXT("_SetDown"), TEXT("_Held"), TEXT("_Cradled"), TEXT("_Rip"), TEXT("_Bat"), TEXT("_Swing"), TEXT("_Aim"), TEXT("_Shoot"),
 		TEXT("_Stance"), TEXT("_Jab"), TEXT("_Cross"), TEXT("_Uppercut"), TEXT("_Kick"), TEXT("_Heavy"), TEXT("_Block"), TEXT("_BlockHit"), TEXT("_Dodge"), TEXT("_HitB"), TEXT("_Down"), TEXT("_GetUp"), TEXT("_Pitch"), TEXT("_Spin"),
-		TEXT("_Dangle"), TEXT("_Lash"), TEXT("_Cling"), TEXT("_Crawl") };
+		TEXT("_Dangle"), TEXT("_Lash"), TEXT("_Cling"), TEXT("_Crawl"),
+		TEXT("_Mallet"), TEXT("_MalletB"), TEXT("_Smash"), TEXT("_Upswing") };
 	static_assert(UE_ARRAY_COUNT(Suffixes) == RB::MoveCount, "one suffix per move, in the order of RB::EMove");
 	const FRBPlainBody& Plain = PlainBodies[static_cast<int32>(BodyType)];
 	TArray<UAnimSequence*> Clips;

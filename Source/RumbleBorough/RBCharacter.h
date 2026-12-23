@@ -60,6 +60,8 @@ public:
 	bool IsGuarding() const { return Guard.bUp; }
 	bool IsDowned() const { return bDowned || RiseLeft > 0.f; }
 	bool IsDodging() const { return DodgeLeft > 0.f; }
+	// Whether the whole body is in a move of this character's own.
+	bool IsBusyByHimself() const { return OwnMove() != RB::EMove::Count; }
 	int32 GetComboHits() const { return ComboHits; }
 	float GetGuardStrength() const { return Guard.Strength / RB::FGuard::Full; }
 
