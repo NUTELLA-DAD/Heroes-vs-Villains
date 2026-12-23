@@ -58,6 +58,8 @@ private:
 	double GapAhead(bool& bOutBlocked);
 	void RunDown(ARBCharacter* Victim);
 	void Shunt(ARBVehicle* Other);
+	// Keeps a runaway in the middle of its road, and clears the way in front of it.
+	void HoldCourse();
 	void StopDriving();
 
 	UPROPERTY() TArray<TObjectPtr<UStaticMeshComponent>> People;
@@ -70,6 +72,9 @@ private:
 	float TopSpeed = 0.f;
 	float Toughness = 0.f;
 	float Stuck = 0.f;
+	float Jammed = 0.f; // how long it has been getting nowhere, in all
+	TWeakObjectPtr<AActor> InWay;
+	FVector Course = FVector::ZeroVector; // a point on the line a runaway keeps to
 	float Barge = 0.f; // seconds left of pushing in, once two cars have waited for each other long enough
 	int32 Aboard = 0;
 	UPROPERTY() TObjectPtr<USceneComponent> Ice;

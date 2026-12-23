@@ -79,6 +79,7 @@ private:
 		TWeakObjectPtr<UStaticMeshComponent> Comp;
 		float Age;
 		bool bLive;
+		bool bStill = false; // was barely moving when last looked at
 	};
 
 	struct FHole
@@ -96,7 +97,7 @@ private:
 	UFUNCTION()
 	void OnRubbleHit(UPrimitiveComponent* HitComp, AActor* OtherActor, UPrimitiveComponent* OtherComp, FVector NormalImpulse, const FHitResult& Hit);
 
-	static constexpr int32 MaxChunks = 1100;
+	static constexpr int32 MaxChunks = 700;
 	static constexpr int32 MaxPuffs = 600;
 	static constexpr int32 MaxHoles = 24;
 	static constexpr int32 MaxBubbles = 6;
@@ -105,6 +106,7 @@ private:
 	int32 NextHole = 0;
 	TArray<FChunk> Chunks;
 	int32 NextChunk = 0;
+	int32 RestTurn = 0;
 	TArray<FPuff> Puffs;
 	TMap<uint8, TArray<TWeakObjectPtr<UStaticMeshComponent>>> Spare;
 };

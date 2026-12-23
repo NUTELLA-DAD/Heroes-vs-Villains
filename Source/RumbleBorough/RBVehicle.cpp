@@ -187,6 +187,7 @@ void ARBVehicle::StartRunaway(const FVector& Direction, float Speed)
 {
 	Heading = Direction.GetSafeNormal();
 	Cruise = Speed;
+	Course = GetActorLocation();
 	for (int32 I = 0; I < 6; ++I) Seat(ERBTeam::Civilian, FVector(310 - I * 120, I % 2 ? 70 : -70, 28));
 	Aboard = 0; // the director lets these passengers out
 }
@@ -243,7 +244,10 @@ double ARBVehicle::GapAhead(bool& bOutBlocked)
 	const double Nose = Size.X * 0.5, Road = At.Z - Size.Z * 0.5;
 	double Gap = 1.0e6;
 	bOutBlocked = false;
-	if (!IsGetaway() && !Drive.IsTurning() && !Drive.HasGreen(GetWorld()->GetTimeSeconds()) && Drive.ToLine() > Nose - 60.0) Gap = Drive.ToLine() - Nose;
+	InWay = nullptr;
+	// Someone who was held up just past the line waits for the next green. Someone moving is through already.
+	const double PastLine = Pace < 200.f ? 200.0 : 60.0;
+	if (!IsGetaway() && !Drive.IsTurning() && !Drive.HasGreen(GetWorld()->GetTimeSeconds()) && Drive.ToLine() > Nose - PastLine) Gap = Drive.ToLine() - Nose;
 
 	// Look less far round corners, where straight ahead is the sidewalk.
 	const double Look = Drive.IsTurning() ? 260.0 : 1100.0;
@@ -278,7 +282,7 @@ double ARBVehicle::GapAhead(bool& bOutBlocked)
 				if (Pace > 350.f) continue;
 			}
 		}
-		if (Left - 110.0 < Gap) { Gap = Left - 110.0; bOutBlocked = true; }
+		if (Left - 110.0 < Gap) { Gap = Left - 110.0; bOutBlocked = true; InWay = Hit.GetActor(); }
 	}
 
 	// A hole in the road, or a bridge that is no longer there.
@@ -297,8 +301,23 @@ void ARBVehicle::DriveOn(float DeltaSeconds)
 
 	Barge -= DeltaSeconds;
 	Stuck = bBlocked && Pace < 25.f ? Stuck + DeltaSeconds : 0.f;
+	Jammed = bBlocked && Pace < 25.f ? Jammed + DeltaSeconds : Pace > 200.f ? 0.f : Jammed;
+	if (Jammed > 14.f && Drive.IsTurning())
+	{
+		// Stuck in the middle of a junction for this long, people get out and leave it.
+		KnockLoose(FVector::ZeroVector);
+		SetLifeSpan(20.f);
+		return;
+	}
 	if (Stuck > 4.f)
 	{
+		// Nose a wreck out of the way.
+		if (ARBVehicle* Wreck = Cast<ARBVehicle>(InWay.Get()); Wreck && !Wreck->IsDriving() && !Wreck->IsRunaway() && Wreck->Hull->IsSimulatingPhysics())
+		{
+			const FVector Aside = GetActorRightVector();
+			const double Side = Aside.Dot(Wreck->GetActorLocation() - GetActorLocation()) < 0.0 ? -1.0 : 1.0;
+			Wreck->Hull->SetPhysicsLinearVelocity(GetActorForwardVector() * 250.0 + Aside * Side * 420.0 + FVector(0, 0, 160));
+		}
 		// First push past other drivers, in case each is waiting for the other. If that is not it, go back the other way.
 		if (Barge < -6.f) Barge = 2.f;
 		else Drive.TurnBack();
@@ -331,17 +350,41 @@ void ARBVehicle::Tick(float DeltaSeconds)
 	if (bDriving && !Ice) DriveOn(DeltaSeconds);
 	if (Cruise > 0.f && Hull->IsSimulatingPhysics())
 	{
-		FVector Velocity = Heading * Cruise;
-		Velocity.Z = FMath::Min(0.0, Hull->GetPhysicsLinearVelocity().Z);
-		Hull->SetPhysicsLinearVelocity(Velocity);
-		Hull->SetPhysicsAngularVelocityInDegrees(FVector::ZeroVector);
-		// Nothing in the traffic holds up a runaway.
-		for (TActorIterator<ARBVehicle> It(GetWorld()); It; ++It)
-		{
-			const FVector To = It->GetActorLocation() - GetActorLocation();
-			if (!It->IsDriving() || To.Size() > Size.X * 0.5 + 420.0 || To.Dot(Heading) < 0.0 || FMath::Abs(FVector::CrossProduct(Heading, To).Z) > 260.0) continue;
-			const double Side = FVector::CrossProduct(Heading, To).Z < 0.0 ? -1.0 : 1.0;
-			It->KnockLoose(Heading * Cruise * 1.3 + FVector(-Heading.Y, Heading.X, 0) * Side * 500.0 + FVector(0, 0, 420));
-		}
+		HoldCourse();
+	}
+}
+
+void ARBVehicle::HoldCourse()
+{
+	const FVector Right(-Heading.Y, Heading.X, 0), At = GetActorLocation();
+	FVector Velocity = Heading * Cruise + Right * FMath::Clamp((Course - At).Dot(Right) * 1.5, -260.0, 260.0);
+	Velocity.Z = FMath::Min(0.0, Hull->GetPhysicsLinearVelocity().Z);
+	Hull->SetPhysicsLinearVelocity(Velocity);
+	// Back upright and facing down the road after a knock.
+	FQuat Turn = Heading.Rotation().Quaternion() * GetActorQuat().Inverse();
+	Turn.EnforceShortestArcWith(FQuat::Identity);
+	Hull->SetPhysicsAngularVelocityInDegrees((Turn.ToRotationVector() * (3.0 * 180.0 / PI)).GetClampedToMaxSize(120.0));
+
+	const double Nose = Size.X * 0.5;
+	for (TActorIterator<ARBVehicle> It(GetWorld()); It; ++It)
+	{
+		if (*It == this || It->IsRunaway()) continue;
+		const FVector To = It->GetActorLocation() - At;
+		const double Ahead = To.Dot(Heading), Off = To.Dot(Right), Side = Off < 0.0 ? -1.0 : 1.0;
+		if (Ahead < 0.0 || FMath::Abs(Off) > 260.0 || FMath::Abs(To.Z) > 400.0) continue;
+		const FVector Shove = Heading * Cruise * 1.3 + Right * Side * 500.0 + FVector(0, 0, 420);
+		// Nothing in the traffic holds up a runaway, and nor does a wreck.
+		if (It->IsDriving()) { if (Ahead < Nose + 420.0) It->KnockLoose(Shove); }
+		else if (Ahead < Nose + 330.0 && It->Hull->IsSimulatingPhysics() && It->GetVelocity().Size() < 300.0) It->Hull->SetPhysicsLinearVelocity(Shove);
+	}
+	for (TActorIterator<ARBNpc> It(GetWorld()); It; ++It)
+	{
+		if (It->IsHeld() || It->IsOut()) continue;
+		const FVector To = It->GetActorLocation() - At;
+		const double Ahead = To.Dot(Heading), Off = To.Dot(Right), Side = Off < 0.0 ? -1.0 : 1.0;
+		if (Ahead < 0.0 || Ahead > Nose + 900.0 || FMath::Abs(Off) > 210.0 || FMath::Abs(To.Z) > 250.0) continue;
+		// People jump clear if they can. Anyone still in front is thrown clear.
+		if (Ahead > Nose + 130.0) It->Dodge(Right * Side);
+		else if (It->GetVelocity().Size() < 400.0) It->TakeHit(8.f, Right * Side * 650.0 + Heading * 250.0 + FVector(0, 0, 380), nullptr);
 	}
 }

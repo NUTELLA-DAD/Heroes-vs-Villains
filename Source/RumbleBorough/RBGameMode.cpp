@@ -46,7 +46,8 @@ void ARBGameMode::StartPlay()
 	{
 		FActorSpawnParameters Params;
 		Params.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AdjustIfPossibleButAlwaysSpawn;
-		Heroes.Add(World->SpawnActor<ARBHero>(Classes[I], FVector(-900 + (I % 6) * 200, 300 + (I / 6) * 180, 150), FRotator::ZeroRotator, Params));
+		// In a row on the sidewalk, between the trees and the shopfronts, as traffic stops for anyone in the road.
+		Heroes.Add(World->SpawnActor<ARBHero>(Classes[I], FVector(RB::HalfAvenue + 200.0 + I * 190.0, RB::HalfStreet + 205.0, 150), FRotator::ZeroRotator, Params));
 	}
 	// Teammates never block each other's way.
 	for (ARBHero* One : Heroes) for (ARBHero* Other : Heroes) if (One && Other && One != Other) One->MoveIgnoreActorAdd(Other);

@@ -33,6 +33,8 @@ ARBWorldFx::FChunk& ARBWorldFx::MakeChunk()
 	Comp->SetCollisionProfileName(TEXT("PhysicsActor"));
 	Comp->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 	Comp->SetVisibility(false);
+	Comp->SetGenerateOverlapEvents(false);
+	Comp->SetCanEverAffectNavigation(false);
 	Comp->RegisterComponent();
 	Comp->OnComponentHit.AddDynamic(this, &ARBWorldFx::OnRubbleHit);
 	return Chunks.Add_GetRef({ Comp, 0.f, false });
@@ -336,8 +338,10 @@ void ARBWorldFx::Tick(float DeltaSeconds)
 	// Build the pool a little at a time, so the first big collapse does not stall.
 	for (int32 I = 0; I < 12 && Chunks.Num() < MaxChunks; ++I) MakeChunk();
 
-	for (FChunk& Chunk : Chunks)
+	RestTurn = (RestTurn + 1) % 8;
+	for (int32 I = 0; I < Chunks.Num(); ++I)
 	{
+		FChunk& Chunk = Chunks[I];
 		UStaticMeshComponent* Comp = Chunk.Comp.Get();
 		if (!Comp || !Chunk.bLive) continue;
 		Chunk.Age += DeltaSeconds;
@@ -347,6 +351,13 @@ void ARBWorldFx::Tick(float DeltaSeconds)
 			Comp->SetSimulatePhysics(false);
 			Comp->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 			Comp->SetVisibility(false);
+		}
+		// Pieces that have all but stopped go to sleep, a few each frame. Awake ones cost time however little they move, and a knock wakes them again.
+		else if (I % 8 == RestTurn && Comp->IsAnyRigidBodyAwake())
+		{
+			const bool bStill = Comp->GetPhysicsLinearVelocity().Size() < 35.0 && Comp->GetPhysicsAngularVelocityInDegrees().Size() < 50.0;
+			if (bStill && Chunk.bStill) Comp->PutRigidBodyToSleep();
+			Chunk.bStill = bStill;
 		}
 	}
 }
