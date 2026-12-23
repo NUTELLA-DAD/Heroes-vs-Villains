@@ -1,4 +1,5 @@
 // g++ -std=c++17 -I../Source/RumbleBorough crawl_test.cpp -o crawl_test && ./crawl_test
+#include "Rules/RBCityPlan.h"
 #include "Rules/RBCrawl.h"
 #include <cstdio>
 #include <cstdlib>
@@ -43,6 +44,11 @@ int main()
 	Check(bRound, "the same distance from the edge all the way round");
 	Check(FCrawl::Perch > 42, "the capsule fits between him and the wall");
 
+	// Resting a ball against two edges, how far it sinks into the gap between them.
+	const double Sinks = FCrawl::Palm - std::sqrt(FCrawl::Palm * FCrawl::Palm - PartyGap * PartyGap / 4);
+	Check(PartyGap < FCrawl::Palm && Sinks < 3, "the gap between two buildings does not make him fall or dip");
+	Check(FCrawl::Step + FCrawl::Perch - 30 > 40, "leaning out clears the widest ledge");
+
 	std::printf("     touches at 5 m after %.2f s, at 26 m after %.2f s\n", TouchTime(500, 1 / 240.), TouchTime(FTongue::Reach, 1 / 240.));
 	Check(TouchTime(FTongue::Reach, 1 / 60.) > 0 && TouchTime(FTongue::Reach, 1 / 60.) < 0.3, "the furthest strike lands in under a third of a second");
 	Check(std::fabs(TouchTime(2000, 1 / 30.) - TouchTime(2000, 1 / 240.)) < 0.04, "and about as fast at 30 frames a second as at 240");
@@ -73,6 +79,11 @@ int main()
 
 	FHide H;
 	Check(H.Begin() && H.IsOn() && !H.Begin(), "hidden");
+	Check(!H.IsSettled(), "a shot already on its way does not give him away");
+	for (int I = 0; I < 61; ++I) H.Step(1 / 60.);
+	Check(H.IsSettled(), "but later ones do");
+	H = FHide();
+	H.Begin();
 	int Ended = 0;
 	double Hidden = 0;
 	for (int I = 0; I < 600; ++I) { Hidden += H.IsOn() / 60.; Ended += H.Step(1 / 60.); }

@@ -49,13 +49,15 @@ void ARBReel::Begin(int32 Next)
 	Crew.Empty();
 	for (const TWeakObjectPtr<ARBNpc>& One : Officers) if (One.IsValid()) One->Destroy();
 	Officers.Empty();
+	if (Bystander.IsValid()) Bystander->Destroy();
 	ShieldHits = 0;
 	bCaught = bDived = false;
 	Scene = Next;
 	Clock = Before = TapIn = 0.f;
 	Taps = BestCombo = Hooks = 0;
 	TopSpeed = Crawled = Highest = 0.0;
-	bFlung = bHid = false;
+	bFlung = false;
+	Hidden = 0.0;
 	ARBPlayerController* PC = Cast<ARBPlayerController>(GetWorld()->GetFirstPlayerController());
 	ARBGameMode* Mode = GetWorld()->GetAuthGameMode<ARBGameMode>();
 	if (!PC || !Mode) return;
@@ -70,6 +72,9 @@ void ARBReel::Begin(int32 Next)
 	for (ARBHero* One : Mode->Heroes) if (One && One != Star.Get()) One->SetActorLocation(FVector(-RB::Shore + 350, -3000 + 300 * FMath::RandRange(0, 5), 200), false, nullptr, ETeleportType::TeleportPhysics);
 	Stage = Scene == Swinging ? FVector(-RB::HalfX + 1500, 0, 110) : FVector(2000, 0, 110);
 	Star->SetActorLocation(Stage, false, nullptr, ETeleportType::TeleportPhysics);
+	// Whatever happened to them in the last scene stays there.
+	UE_LOG(LogRBReel, Display, TEXT("Before %s: %s"), Names[Scene], *Star->Condition());
+	Star->Recover();
 	PC->SetControlRotation(FRotator(-6, 0, 0));
 	if (Scene == Climbing)
 	{
@@ -98,6 +103,8 @@ void ARBReel::Begin(int32 Next)
 		for (int32 I = 0; I < 4; ++I) Thug(FVector(1300 + 200 * (I / 2), (I % 2 ? 200 : -200), 0), I % 2);
 		for (int32 I = 0; I < 5; ++I) Officers.Add(ARBNpc::Spawn(GetWorld(), ERBTeam::Police, Stage + FVector(-350 - 150 * (I / 2), (I % 2 ? 200 : -200), 0)));
 	}
+	// Someone right in the line of sight, who must not draw the order away from the gang.
+	if (Scene == Leading) Bystander = ARBNpc::Spawn(GetWorld(), ERBTeam::Civilian, Stage + FVector(420, 40, 0));
 	Look = Stage + FVector(150, 0, 20);
 	UE_LOG(LogRBReel, Display, TEXT("Scene: %s"), Names[Scene]);
 }
@@ -201,9 +208,9 @@ FRBInput ARBReel::Climb(float DeltaSeconds)
 	if (Gecko->IsClinging()) Crawled += Star->GetVelocity().Size() * DeltaSeconds;
 	Highest = FMath::Max(Highest, Star->GetActorLocation().Z);
 	bFlung |= Gecko->HasSomeone();
-	bHid |= Gecko->IsHidden();
+	if (Gecko->IsHidden()) Hidden += DeltaSeconds;
 	if (At(3.5f) || At(6.5f)) UE_LOG(LogRBReel, Display, TEXT("Gecko on the wall: %s, height %.0f cm"), Gecko->IsClinging() ? TEXT("yes") : TEXT("no"), Star->GetActorLocation().Z);
-	if (At(16.5f)) UE_LOG(LogRBReel, Display, TEXT("Gecko: crawled %.0f cm, highest %.0f cm, %d tongue strikes landed, caught someone %s, hid %s"), Crawled, Highest, Gecko->GetLashes(), bFlung ? TEXT("yes") : TEXT("no"), bHid ? TEXT("yes") : TEXT("no"));
+	if (At(16.5f)) UE_LOG(LogRBReel, Display, TEXT("Gecko: crawled %.0f cm, highest %.0f cm, %d tongue strikes landed, caught someone %s, hid for %.1f s"), Crawled, Highest, Gecko->GetLashes(), bFlung ? TEXT("yes") : TEXT("no"), Hidden);
 	return In;
 }
 
@@ -280,6 +287,7 @@ FRBInput ARBReel::Lead(float DeltaSeconds)
 	ShieldHits = FMath::Max(ShieldHits, Captain->GetFlight().Hits);
 	bCaught |= Clock > 2.f && !Captain->GetFlight().bOut;
 	bDived |= Captain->IsDiving();
+	if (In.bCommandPressed) UE_LOG(LogRBReel, Display, TEXT("Giving an order: %s"), *Star->Condition());
 	if (At(1.5f)) LogSquad(TEXT("Told to attack"));
 	if (At(8.f)) LogSquad(TEXT("After the attack"));
 	if (At(11.5f)) LogSquad(TEXT("Told to hold"));
@@ -293,12 +301,19 @@ FRBInput ARBReel::Lead(float DeltaSeconds)
 void ARBReel::Film(float DeltaSeconds)
 {
 	APlayerController* PC = GetWorld()->GetFirstPlayerController();
-	const bool bOwnView = Scene == GangFight || Scene == Swinging || Scene == Climbing || Scene == Leading || Scene == Strength || Scene == Storm;
+	const bool bOwnView = Scene == GangFight || Scene == Swinging || (Scene == Climbing && Clock < 6.f) || Scene == Leading || Scene == Strength || Scene == Storm;
 	AActor* Wanted = bOwnView ? static_cast<AActor*>(Star.Get()) : this;
 	PC->bAutoManageActiveCameraTarget = false;
 	if (PC->GetViewTarget() != Wanted) PC->SetViewTarget(Wanted);
 	const ARBCharacter* Foe = RBCombat::NearestFoe(Star.Get(), 1200.f);
 	const FVector Middle = Foe ? (Star->GetActorLocation() + Foe->GetActorLocation()) * 0.5 : Star->GetActorLocation();
+	if (Scene == Climbing)
+	{
+		// From out over the street, to see his face and where the tongue comes from.
+		const FVector Mid = Star->GetActorLocation(), Eye = Mid - WallWay * 420.0 + FVector(330, 0, 60);
+		SetActorLocationAndRotation(Eye, (Mid - Eye).Rotation());
+		return;
+	}
 	Look = FMath::VInterpTo(Look, Middle, DeltaSeconds, 5.f);
 	const FVector At = Look + FVector(-120, -560, 95);
 	SetActorLocationAndRotation(At, (Look + FVector(0, 0, 15) - At).Rotation());
@@ -307,11 +322,11 @@ void ARBReel::Film(float DeltaSeconds)
 void ARBReel::Tick(float DeltaSeconds)
 {
 	Super::Tick(DeltaSeconds);
-	if (Scene < 0) { Clock += DeltaSeconds; if (Clock > 1.5f) Begin(0); return; }
+	if (Scene < 0) { Clock += DeltaSeconds; if (Clock > 1.5f) { FParse::Value(FCommandLine::Get(), TEXT("ReelScene="), Only); Begin(FMath::Clamp(Only, 0, SceneCount - 1)); } return; }
 	if (Scene >= SceneCount || !Star.IsValid()) return;
 	Before = Clock;
 	Clock += DeltaSeconds;
-	if (Clock > Lengths[Scene]) { Begin(Scene + 1); return; }
+	if (Clock > Lengths[Scene]) { Begin(Only >= 0 ? static_cast<int32>(SceneCount) : Scene + 1); return; }
 	const FRBInput In = Scene == Combos ? Script(DeltaSeconds) : Scene == Swinging ? AutoSwing(DeltaSeconds) : Scene == Climbing ? Climb(DeltaSeconds) : Scene == Leading ? Lead(DeltaSeconds) : Scene == Strength ? Strongman(DeltaSeconds) : Scene == Storm ? CallStorm(DeltaSeconds) : AutoFight(DeltaSeconds);
 	Star->Drive(In, DeltaSeconds);
 	BestCombo = FMath::Max(BestCombo, Star->GetComboHits());

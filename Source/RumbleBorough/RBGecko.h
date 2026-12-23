@@ -39,6 +39,9 @@ protected:
 	virtual bool PunchHeld(const FRBInput& Input) const override { return Input.bPrimary && !bClinging; }
 	virtual float Wallop() const override { return Hide.IsOn() ? RB::FHide::Ambush : 1.f; }
 	virtual void OnBlowLanded(const RB::FStrike& Blow, int32 Victims) override;
+	// On a wall the camera keeps out of the bricks, and looks past him when he turns to the street.
+	virtual FVector CameraShift(const FVector& Usual) const override;
+	virtual bool KeepsCameraShift() const override { return bClinging; }
 	virtual RB::EMove OwnMove() const override;
 	virtual float StepSpeed() const override;
 	virtual void PoseBody(FQuat& Turn, FVector& Middle, float DeltaSeconds) override;
@@ -77,7 +80,7 @@ private:
 	void DrawTongue(float DeltaSeconds);
 
 	void Reveal();
-	void ShowSkin(bool bHidden);
+	void ShowSkin(bool bBlend);
 
 	UPROPERTY() TObjectPtr<UStaticMeshComponent> Cable;
 	UPROPERTY() TObjectPtr<UStaticMeshComponent> Tip;

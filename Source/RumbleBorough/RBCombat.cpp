@@ -13,7 +13,7 @@
 #include "RBVehicle.h"
 #include "RBWorldFx.h"
 
-void RBCombat::Blast(UWorld* World, const FVector& At, float Power, float Radius, ARBCharacter* Source, const FVector& Push, bool bPeople)
+void RBCombat::Blast(UWorld* World, const FVector& At, float Power, float Radius, ARBCharacter* Source, const FVector& Push, bool bPeople, bool bShow)
 {
 	if (Source) Power *= Source->Damage();
 	for (TActorIterator<ARBBuilding> It(World); It; ++It) It->ApplyImpact(At, Power, Radius, Push, Source && Source->Team == ERBTeam::Hero);
@@ -60,7 +60,8 @@ void RBCombat::Blast(UWorld* World, const FVector& At, float Power, float Radius
 	}
 	if (ARBWorldFx* Fx = ARBWorldFx::Get(World))
 	{
-		if (bPeople) Fx->Ring(At, Radius);
+		bShow &= bPeople;
+		if (bShow) Fx->Ring(At, Radius);
 		// Slams and thrown cars: one big bubble, however many people they caught.
 		if (bHurt && Power >= 130.f) Fx->Smack(At + FVector(0, 0, 120), RB::EHit::Finish, Source, nullptr, Power >= 260.f ? "KA-BOOM!" : nullptr);
 		// A blast close to the street breaks it. Buildings and roofs look after themselves.
@@ -69,8 +70,8 @@ void RBCombat::Blast(UWorld* World, const FVector& At, float Power, float Radius
 		{
 			Fx->Crater(Street.ImpactPoint, Power, Radius);
 		}
-		if (bPeople) Fx->Dust(At, FMath::Min(400.f, Radius * 0.5f));
-		if (bPeople) Fx->AddShake(FMath::Min(0.8f, Power / 900.f));
+		if (bShow) Fx->Dust(At, FMath::Min(400.f, Radius * 0.5f));
+		if (bShow) Fx->AddShake(FMath::Min(0.8f, Power / 900.f));
 	}
 }
 

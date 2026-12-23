@@ -25,9 +25,17 @@ public:
 	virtual bool GoThrough(const ARBPortal* In, const FVector& Exit, double Yaw, const FVector& Velocity) override;
 
 	void Drive(const FRBInput& Input, float DeltaSeconds);
+	// Back on their feet at full health, with empty hands.
+	void Recover();
+	// What could keep them from acting, for the log.
+	FString Condition() const;
 	bool IsPlayed() const;
 	FVector AimDirection() const;
-	FVector AimPoint(float Range, FHitResult* OutHit = nullptr) const;
+	// Without bPeople, it looks past everyone to whatever is behind them.
+	FVector AimPoint(float Range, FHitResult* OutHit = nullptr, bool bPeople = true) const;
+	// Whoever fits and is nearest the crosshair, with no wall in between. They count when they are inside the
+	// cone (the cosine of how far off they may be), or within Slack of the line of sight, which is what matters up close.
+	ARBCharacter* AtCrosshair(float Range, double Cone, double Slack, TFunctionRef<bool(const ARBCharacter*)> Fits) const;
 
 	FString Controls;
 	FString Blurb;
@@ -53,6 +61,9 @@ protected:
 	// For powers that use the jump button themselves, so the press does not count twice.
 	void ForgetJump() { JumpWanted = 0.f; OffGround = 1.f; }
 	void Say(const FString& Text);
+	// Where the camera sits beside the hero, in its own directions, and whether it stays there even with a wall right behind it.
+	virtual FVector CameraShift(const FVector& Usual) const { return Usual; }
+	virtual bool KeepsCameraShift() const { return false; }
 
 	template <class T> T* Teammate() const;
 
@@ -79,6 +90,7 @@ private:
 	float RoomCheckIn = 0.f;
 	bool bIndoors = false;
 	float ShoulderUp = 110.f;
+	float ShiftKept = 0.f; // eases from 0 to 1 while the hero keeps the camera shifted
 	// How much of the way back the camera is; 1 unless something is behind it.
 	float Nearness = 1.f;
 	float LastNearness = 1.f;
@@ -176,6 +188,7 @@ private:
 	TArray<TWeakObjectPtr<ARBCharacter>> Smacked;
 	FVector FlyPoint = FVector::ZeroVector; // where it is headed when that is not a person
 	float Spin = 0.f;
+	float WindUp = 0.f; // the arm swings before the shield leaves it
 	float ThrowIn = 0.f; // before he throws again when someone else is being played
 	float AssistLeft = 0.f;
 	bool bMirror = false;

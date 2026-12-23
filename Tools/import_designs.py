@@ -107,8 +107,8 @@ def make_paint(name, texture):
     return material
 
 
-def make_hidden(name):
-    """What someone blending in looks like: clear in the middle, with a faint rim to steer by."""
+def make_hidden(name, texture):
+    """What someone blending in looks like: a ghost of their own colors, with a brighter rim to steer by."""
     edit = unreal.MaterialEditingLibrary
     path = f"{TARGET}/M_{name}_Hidden"
     if unreal.EditorAssetLibrary.does_asset_exist(path):
@@ -117,16 +117,30 @@ def make_hidden(name):
     material.set_editor_property("used_with_skeletal_mesh", True)
     material.set_editor_property("blend_mode", unreal.BlendMode.BLEND_TRANSLUCENT)
     material.set_editor_property("shading_model", unreal.MaterialShadingModel.MSM_UNLIT)
-    glow = edit.create_material_expression(material, unreal.MaterialExpressionConstant3Vector, -500, 0)
-    glow.set_editor_property("constant", unreal.LinearColor(0.25, 0.55, 0.3, 1.0))
-    edit.connect_material_property(glow, "", unreal.MaterialProperty.MP_EMISSIVE_COLOR)
-    rim = edit.create_material_expression(material, unreal.MaterialExpressionFresnel, -700, 250)
-    rim.set_editor_property("exponent", 2.5)
-    rim.set_editor_property("base_reflect_fraction", 0.12)
-    thin = edit.create_material_expression(material, unreal.MaterialExpressionMultiply, -450, 250)
-    thin.set_editor_property("const_b", 0.6)
-    edit.connect_material_expressions(rim, "", thin, "A")
-    edit.connect_material_property(thin, "", unreal.MaterialProperty.MP_OPACITY)
+    rim = edit.create_material_expression(material, unreal.MaterialExpressionFresnel, -900, 250)
+    rim.set_editor_property("exponent", 2.0)
+    rim.set_editor_property("base_reflect_fraction", 0.0)
+    color = edit.create_material_expression(material, unreal.MaterialExpressionTextureSample, -900, -200)
+    color.set_editor_property("texture", texture)
+    glow = edit.create_material_expression(material, unreal.MaterialExpressionConstant3Vector, -900, 50)
+    glow.set_editor_property("constant", unreal.LinearColor(0.6, 1.4, 0.7, 1.0))
+
+    def mix(pin_a, pin_b, y):
+        made = edit.create_material_expression(material, unreal.MaterialExpressionLinearInterpolate, -450, y)
+        for source, pin in ((pin_a, "A"), (pin_b, "B")):
+            if not edit.connect_material_expressions(source, "RGB" if source is color else "", made, pin):
+                complain(f"M_{name}_Hidden: could not connect {pin}")
+        if not edit.connect_material_expressions(rim, "", made, "Alpha"):
+            complain(f"M_{name}_Hidden: could not connect the rim")
+        return made
+
+    def number(value, y):
+        made = edit.create_material_expression(material, unreal.MaterialExpressionConstant, -700, y)
+        made.set_editor_property("r", value)
+        return made
+
+    edit.connect_material_property(mix(color, glow, -100), "", unreal.MaterialProperty.MP_EMISSIVE_COLOR)
+    edit.connect_material_property(mix(number(0.22, 400), number(0.85, 500), 300), "", unreal.MaterialProperty.MP_OPACITY)
     edit.recompile_material(material)
     unreal.EditorAssetLibrary.save_loaded_asset(material)
 
@@ -176,7 +190,7 @@ for name, height in HEIGHTS.items():
     else:
         paint(mesh, name, texture)
         if name in HIDERS:
-            make_hidden(name)
+            make_hidden(name, texture)
         if name in SHIELDS:
             bring_in_shield(name)
     for move in MOVES + EXTRA.get(name, ()):

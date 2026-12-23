@@ -18,6 +18,12 @@ namespace RB
 		static constexpr double Cycle = 89.6, Belly = 34.6;
 		// How far the middle of the capsule stays off the wall.
 		static constexpr double Perch = 45.0;
+		// Half the width he feels for the wall with, which must bridge the gap between neighbouring buildings.
+		static constexpr double Palm = 28.0;
+		// How far he leans out to get past a ledge.
+		static constexpr double Step = 70.0;
+		// Hits that would throw anyone else back slower than this, in cm/s, do not shake him off.
+		static constexpr double Grip = 700.0;
 	};
 
 	// Which way along a wall a flat push goes, as long as the push itself. Out is the wall's normal.
@@ -96,6 +102,8 @@ namespace RB
 	struct FHide
 	{
 		static constexpr double Lasts = 6.0, Rest = 7.0;
+		// Shots already on their way when he vanishes do not give him away.
+		static constexpr double Settle = 1.0;
 		// Foes only spot someone hidden from this share of the usual distance.
 		static constexpr float Notice = 0.12f;
 		// What the blow that ends it is worth.
@@ -103,6 +111,7 @@ namespace RB
 
 		double Left = 0.0, Wait = 0.0;
 		bool IsOn() const { return Left > 0.0; }
+		bool IsSettled() const { return IsOn() && Lasts - Left >= Settle; }
 		bool Begin() { if (IsOn() || Wait > 0.0) return false; Left = Lasts; return true; }
 		// Returns whether there was anything to end.
 		bool End() { if (!IsOn()) return false; Left = 0.0; Wait = Rest; return true; }

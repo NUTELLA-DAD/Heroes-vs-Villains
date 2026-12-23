@@ -68,7 +68,7 @@ bool ARBHero::IsPlayed() const { return Cast<APlayerController>(GetController())
 
 FVector ARBHero::AimDirection() const { return IsPlayed() ? GetControlRotation().Vector() : GetActorForwardVector(); }
 
-FVector ARBHero::AimPoint(float Range, FHitResult* OutHit) const
+FVector ARBHero::AimPoint(float Range, FHitResult* OutHit, bool bPeople) const
 {
 	FHitResult Hit;
 	FCollisionQueryParams Params;
@@ -76,7 +76,7 @@ FVector ARBHero::AimPoint(float Range, FHitResult* OutHit) const
 	FCollisionObjectQueryParams Objects;
 	Objects.AddObjectTypesToQuery(ECC_WorldStatic);
 	Objects.AddObjectTypesToQuery(ECC_WorldDynamic);
-	Objects.AddObjectTypesToQuery(ECC_Pawn);
+	if (bPeople) Objects.AddObjectTypesToQuery(ECC_Pawn);
 	Objects.AddObjectTypesToQuery(ECC_PhysicsBody);
 	const FVector Dir = AimDirection();
 	// Start level with the hero so nothing between the camera and the hero is picked.
@@ -84,6 +84,27 @@ FVector ARBHero::AimPoint(float Range, FHitResult* OutHit) const
 	const bool bHit = GetWorld()->SweepSingleByObjectType(Hit, Eye, Eye + Dir * Range, FQuat::Identity, Objects, FCollisionShape::MakeSphere(25.f), Params);
 	if (OutHit) *OutHit = Hit;
 	return bHit ? FVector(Hit.ImpactPoint) : Eye + Dir * Range;
+}
+
+ARBCharacter* ARBHero::AtCrosshair(float Range, double Cone, double Slack, TFunctionRef<bool(const ARBCharacter*)> Fits) const
+{
+	const FVector Eye = IsPlayed() ? Camera->GetComponentLocation() : GetActorLocation(), Way = AimDirection();
+	ARBCharacter* Best = nullptr;
+	double Straightest = 0.0;
+	for (TActorIterator<ARBCharacter> It(GetWorld()); It; ++It)
+	{
+		if (*It == this || It->IsOut() || !Fits(*It) || FVector::Dist(It->GetActorLocation(), GetActorLocation()) > Range) continue;
+		const FVector At = It->GetActorLocation();
+		const double Straight = (At - Eye).GetSafeNormal().Dot(Way);
+		// Not those between the camera and him.
+		if ((At - GetActorLocation()).Dot(Way) < 0.0) continue;
+		if (Straight <= Straightest || (Straight < Cone && FMath::PointDistToLine(At, Way, Eye) > Slack)) continue;
+		FHitResult Wall;
+		if (GetWorld()->LineTraceSingleByObjectType(Wall, Eye, At + FVector(0, 0, 40), FCollisionObjectQueryParams(ECC_WorldStatic), FCollisionQueryParams())) continue;
+		Straightest = Straight;
+		Best = *It;
+	}
+	return Best;
 }
 
 void ARBHero::FaceAim() { SetActorRotation(FRotator(0, AimDirection().Rotation().Yaw, 0)); }
@@ -295,7 +316,9 @@ void ARBHero::Follow(float DeltaSeconds)
 	const bool bClose = bIndoors && Scale < 1.5f;
 	const float Wanted = (bClose ? FMath::Min(320.f, PC->View.Distance) : PC->View.Distance) * Far;
 	ShoulderUp = FMath::FInterpTo(ShoulderUp, (bClose ? 60.f : 110.f) * Far, DeltaSeconds, 5.f);
-	const FVector Shoulder(0, 55.0 * Far, ShoulderUp);
+	ShiftKept = FMath::FInterpTo(ShiftKept, KeepsCameraShift() ? 1.f : 0.f, DeltaSeconds, 8.f);
+	const FVector Usual(0, 55.0 * Far, ShoulderUp);
+	const FVector Shoulder = FMath::Lerp(Usual, CameraShift(Usual), ShiftKept);
 
 	const FVector From = GetActorLocation() + FVector(0, 0, 45.0 * Scale);
 	const FVector To = GetActorLocation() + GetControlRotation().RotateVector(FVector(-Wanted, 0, 0) + Shoulder);
@@ -316,10 +339,23 @@ void ARBHero::Follow(float DeltaSeconds)
 		const double Now = GetWorld()->GetTimeSeconds();
 		Rumble = FVector(0, RB::Rumble(Now, Fx->Shake, 0), RB::Rumble(Now, Fx->Shake, 1));
 	}
-	Boom->SocketOffset = Shoulder * Nearness + Rumble;
+	Boom->SocketOffset = Shoulder * FMath::Lerp(Nearness, 1.f, ShiftKept) + Rumble;
 	// The view opens up a little at speed.
 	ZoomOut = FMath::FInterpTo(ZoomOut, static_cast<float>(FMath::Clamp((GetVelocity().Size() - 1100.0) / 1900.0, 0.0, 1.0)), DeltaSeconds, 3.f);
 	Camera->SetFieldOfView(85.f + 13.f * ZoomOut);
+}
+
+void ARBHero::Recover()
+{
+	bOut = false;
+	Health = MaxHealth;
+	Grip->Drop();
+}
+
+FString ARBHero::Condition() const
+{
+	return FString::Printf(TEXT("health %.0f, knocked out %s (back in %.1f s), held %s, hands %s, stunned for %.1f s"), Health, IsOut() ? TEXT("yes") : TEXT("no"), IsOut() ? ReviveIn : 0.f,
+		IsHeld() ? TEXT("yes") : TEXT("no"), Grip->IsEmpty() ? TEXT("empty") : TEXT("full"), StunTime);
 }
 
 void ARBHero::Tick(float DeltaSeconds)
@@ -338,7 +374,7 @@ void ARBHero::Tick(float DeltaSeconds)
 	if (IsOut())
 	{
 		ReviveIn -= DeltaSeconds;
-		if (ReviveIn <= 0.f) { bOut = false; Health = MaxHealth; Say(TEXT("Back in it!")); }
+		if (ReviveIn <= 0.f) { Recover(); Say(TEXT("Back in it!")); }
 		return;
 	}
 	Health = FMath::Min(MaxHealth, Health + 3.f * DeltaSeconds);
@@ -452,8 +488,9 @@ void ARBBulk::Tick(float DeltaSeconds)
 {
 	Super::Tick(DeltaSeconds);
 	ChargeIn -= DeltaSeconds;
-	// Barely moves while gathering himself for a big leap.
-	if (Crouched >= 0.f) GetCharacterMovement()->MaxWalkSpeed = 220.f;
+	// Sinks down gathering himself for a big leap. A quick tap does not break his stride.
+	Coil = Crouched >= 0.f ? FMath::Min(1.f, Crouched / 0.25f) : -1.f;
+	if (Crouched > 0.12f) GetCharacterMovement()->MaxWalkSpeed = 0.f;
 	if (ChargeLeft > 0.f) Charge(DeltaSeconds);
 }
 
@@ -471,7 +508,12 @@ void ARBBulk::Charge(float DeltaSeconds)
 	if (NextHit <= 0.f)
 	{
 		NextHit = 0.12f;
-		RBCombat::Blast(GetWorld(), GetActorLocation() + Way * 120.0 + FVector(0, 0, 45), RB::ChargePower, 190.f, this, Way * 900.0);
+		RBCombat::Blast(GetWorld(), GetActorLocation() + Way * 120.0 + FVector(0, 0, 45), RB::ChargePower, 190.f, this, Way * 900.0, true, false);
+		if (ARBWorldFx* Fx = ARBWorldFx::Get(GetWorld()))
+		{
+			Fx->Dust(GetActorLocation() - FVector(0, 0, GetSimpleCollisionHalfHeight() - 15.0), 80.f);
+			Fx->AddShake(0.05f);
+		}
 	}
 	if (Blocked > 0.5f) { ChargeLeft = 0.f; return; }
 	SetActorRotation(FRotator(0, Way.Rotation().Yaw, 0));
@@ -684,27 +726,28 @@ void ARBHero1::ThrowMirror(ARBCharacter* Foe)
 	FlyTo = Foe;
 	if (!Foe)
 	{
-		// Pointing nearly at someone is good enough.
-		FlyPoint = AimPoint(RB::FShieldFlight::Reach);
-		const FVector Eye = GetActorLocation(), Way = (FlyPoint - Eye).GetSafeNormal();
-		double Best = 0.985;
-		for (TActorIterator<ARBCharacter> It(GetWorld()); It; ++It)
-		{
-			if (It->IsOut() || !IsFoe(*It)) continue;
-			const FVector To = It->GetActorLocation() - Eye;
-			const double Straight = To.GetSafeNormal().Dot(Way);
-			if (To.Size() < RB::FShieldFlight::Reach && Straight > Best) { Best = Straight; FlyTo = *It; }
-		}
+		// Pointing nearly at someone is good enough. Friends in the way do not matter.
+		FlyPoint = AimPoint(RB::FShieldFlight::Reach, nullptr, false);
+		FlyTo = AtCrosshair(RB::FShieldFlight::Reach, 0.985, 150.0, [this](const ARBCharacter* Who) { return IsFoe(Who); });
 	}
+	WindUp = 0.13f;
 	// From here on it moves through the city by itself.
-	const FVector From = GetActorLocation() + GetActorForwardVector() * 60.0 + FVector(0, 0, 30);
 	Mirror->SetUsingAbsoluteLocation(true);
 	Mirror->SetUsingAbsoluteRotation(true);
-	Mirror->SetWorldLocation(From);
+	// A touch bigger in the air, where it is small and quick.
+	Mirror->SetRelativeScale3D(FVector(1.3));
 }
 
 void ARBHero1::FlyMirror(float DeltaSeconds)
 {
+	if (WindUp > 0.f)
+	{
+		WindUp -= DeltaSeconds;
+		FVector Fist, Along;
+		GetFist(Fist, Along);
+		Mirror->SetWorldLocationAndRotation(Fist, GetActorRotation());
+		return;
+	}
 	ARBWorldFx* Fx = ARBWorldFx::Get(GetWorld());
 	const FVector Hand = GetActorLocation() + FVector(0, 0, 30), From = Mirror->GetComponentLocation();
 	const double Far = Flight.Step(DeltaSeconds);
@@ -738,10 +781,11 @@ void ARBHero1::FlyMirror(float DeltaSeconds)
 		if (FMath::PointDistToSegment(It->GetActorLocation(), From, To) < RB::FShieldFlight::Width + It->GetSimpleCollisionRadius()) SmackWith(*It, Way);
 	}
 
-	// Lying nearly flat, and spinning.
+	// Spinning, with the painted side tipped towards him so it can be seen all the way.
+	const FVector Side = (FVector(0, 0, 0.75) - (To - Hand).GetSafeNormal2D() * 0.65).GetSafeNormal();
 	Spin += 1500.f * DeltaSeconds;
-	Mirror->SetWorldLocationAndRotation(To, FQuat(FVector::UpVector, FMath::DegreesToRadians(Spin)) * FRotator(78, 0, 0).Quaternion());
-	if (Fx) Fx->BeamSegment(From, To, 12.f, FLinearColor(0.75f, 0.9f, 1.f));
+	Mirror->SetWorldLocationAndRotation(To, FRotationMatrix::MakeFromX(Side).ToQuat() * FQuat(FVector::ForwardVector, FMath::DegreesToRadians(Spin)));
+	if (Fx) Fx->Dust(From, 20.f, FLinearColor(0.75f, 0.9f, 1.f));
 
 	if (Flight.bBack)
 	{
@@ -749,6 +793,7 @@ void ARBHero1::FlyMirror(float DeltaSeconds)
 		Flight.Catch();
 		Mirror->SetUsingAbsoluteLocation(false);
 		Mirror->SetUsingAbsoluteRotation(false);
+		Mirror->SetRelativeScale3D(FVector::OneVector);
 		// Caught in front, then slung on his back.
 		Raised = 1.f;
 		return;
@@ -807,8 +852,10 @@ TArray<ARBNpc*> ARBHero1::Squad(const FVector& Near, bool bIdleOnly, double Rang
 
 void ARBHero1::PointWhereAiming()
 {
+	// Villains come first, whoever else is standing in the way.
+	if (ARBCharacter* Foe = AtCrosshair(9000.f, 0.994, 300.0, [this](const ARBCharacter* Who) { return IsFoe(Who); })) { CommandPolice(Foe->GetActorLocation(), Foe); return; }
 	FHitResult Hit;
-	FVector At = AimPoint(9000.f, &Hit);
+	FVector At = AimPoint(9000.f, &Hit, false);
 	// Pointing at the sky or a wall means the street below it.
 	if (!Hit.bBlockingHit || FMath::Abs(Hit.ImpactNormal.Z) < 0.5)
 	{
@@ -818,7 +865,7 @@ void ARBHero1::PointWhereAiming()
 		const FVector From = At + (Hit.bBlockingHit ? FVector(Hit.ImpactNormal) * 150.0 : FVector::ZeroVector);
 		if (GetWorld()->LineTraceSingleByObjectType(Floor, From, From - FVector(0, 0, 20000), FCollisionObjectQueryParams(ECC_WorldStatic), Params)) At = Floor.ImpactPoint;
 	}
-	CommandPolice(At, Cast<ARBCharacter>(Hit.GetActor()));
+	CommandPolice(At, AtCrosshair(9000.f, 0.9985, 0.0, [](const ARBCharacter* Who) { return Who->Team == ERBTeam::Civilian; }));
 }
 
 void ARBHero1::CommandPolice(const FVector& At, ARBCharacter* Pointed)
@@ -828,7 +875,15 @@ void ARBHero1::CommandPolice(const FVector& At, ARBCharacter* Pointed)
 	const bool bFoe = Pointed && IsFoe(Pointed) && !Pointed->IsOut();
 	int32 Foes = 0;
 	for (TActorIterator<ARBCharacter> It(GetWorld()); It; ++It) if (!It->IsOut() && IsFoe(*It) && FVector::Dist(It->GetActorLocation(), At) < RB::AttackPoint) ++Foes;
-	switch (RB::OrderFor(bFoe, Pointed && Pointed->Team == ERBTeam::Civilian, Foes))
+	// Someone just walking past needs no rescuing.
+	bool bRescue = false;
+	if (Pointed && Pointed->Team == ERBTeam::Civilian)
+	{
+		for (TActorIterator<ARBNpc> It(GetWorld()); It && !bRescue; ++It) bRescue = It->IsTrapped() && FVector::Dist(It->GetActorLocation(), Pointed->GetActorLocation()) < 2500.0;
+	}
+	UE_LOG(LogTemp, Log, TEXT("Order from %s looking %s: point %s, pointing at %s, %d villains near it"), *GetActorLocation().ToCompactString(), *AimDirection().Rotation().ToCompactString(),
+		*At.ToCompactString(), Pointed ? *Pointed->Title : TEXT("nobody"), Foes);
+	switch (RB::OrderFor(bFoe, bRescue, Foes))
 	{
 	case RB::ESquadOrder::Attack:
 		SendTo(bFoe ? Pointed->GetActorLocation() : At, Officers);

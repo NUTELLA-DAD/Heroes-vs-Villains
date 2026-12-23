@@ -187,10 +187,10 @@ void ARBLightning::Leap()
 }
 
 // The large strike, on the ground or from the air. Everything else is only the mallet.
-void ARBLightning::OnBlowLanded(const RB::FStrike& Strike, int32 Victims)
+void ARBLightning::OnBlowLanded(const RB::FStrike& Landed, int32 Victims)
 {
-	Super::OnBlowLanded(Strike, Victims);
-	if (Strike.Clip != RB::EMove::Heavy || BoltIn > 0.f) return;
+	Super::OnBlowLanded(Landed, Victims);
+	if (Landed.Clip != RB::EMove::Heavy || BoltIn > 0.f) return;
 	BoltIn = RB::BoltRest;
 	const FVector Ahead = GetActorLocation() + GetActorForwardVector() * 150.0 * GetActorScale3D().X;
 	FHitResult Ground;

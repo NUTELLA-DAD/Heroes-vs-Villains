@@ -49,7 +49,7 @@ namespace RB
 
 		FMotionMix() { Weight[0] = Upper[0] = 1.f; }
 
-		void Restart(EMove M) { Time[static_cast<int>(M)] = 0.f; }
+		void Restart(EMove M, float At = 0.f) { Time[static_cast<int>(M)] = At; }
 
 		// Speed is at normal body size, in cm/s. Ask for Run to walk or run as speed requires, or Panic to flee.
 		// Arms, unless it is Count, replaces the move above the hips.

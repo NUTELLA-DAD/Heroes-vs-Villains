@@ -42,11 +42,13 @@ private:
 	TWeakObjectPtr<ARBHero> Star;
 	TArray<TWeakObjectPtr<ARBNpc>> Crew;
 	TArray<TWeakObjectPtr<ARBNpc>> Officers;
+	TWeakObjectPtr<ARBNpc> Bystander;
 	int32 ShieldHits = 0;
 	bool bCaught = false, bDived = false;
 	FVector Stage = FVector::ZeroVector;
 	FVector Look = FVector::ZeroVector;
 	int32 Scene = -1;
+	int32 Only = -1; // -ReelScene=4 plays just that scene, counting from 0
 	float Clock = 0.f;
 	float Before = 0.f;
 	float TapIn = 0.f;
@@ -58,6 +60,7 @@ private:
 	double TopSpeed = 0.0;
 	double Crawled = 0.0, Highest = 0.0;
 	FVector WallWay = FVector::RightVector; // from the stage to the wall he climbs
-	bool bFlung = false, bHid = false;
+	bool bFlung = false;
+	double Hidden = 0.0; // seconds
 	bool bHung = false;
 };

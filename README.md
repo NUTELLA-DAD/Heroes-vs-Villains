@@ -28,7 +28,7 @@ Controls for the current hero are on screen; H hides them. Press C (or click the
 |---|---|
 | Right button on the ground | Leaps. Hold it up to 0.8 seconds to leap nearly twice as high |
 | Right button in the air | Slams down where you aim. Each story of height adds 100%, up to 8 times |
-| E or C | Lifts what is in front of him: people, cars, buses, street lights, trees. With nothing there, he tears a slab out of the street |
+| E or C | Lifts what is in front of him: people, cars, buses, street lights, trees. Teammates and police are left alone. With nothing there, he tears a slab out of the street |
 | Left button, holding something | Baseball throw, flat and 30% faster than an ordinary one. A street light or sign is swung instead |
 | Hold the right button, holding something | Spins with it at arm's length, hitting everyone around him. Let go and it flies where you aim, up to 2.1 times as fast after 1.6 seconds |
 | R | Charges for just over a second through people, cars and walls. Look to steer |
@@ -44,7 +44,7 @@ His punches send people 50% further, and heavy ones throw them through walls. Li
 | Shift on a wall | Drops off |
 | Tap E, or the left button on a wall | Tongue strike, up to 26 meters away. Stings most at the tip and takes weapons out of hands |
 | Hold E | Grabs a person and reels them in. Let go to fling a villain where you aim; civilians are set down gently. Aimed at a wall, a car or someone huge, it pulls him over there instead |
-| R | Blends into the background for 6 seconds. Foes only notice him from close by, and the first blow sends them twice as far and hurts more. That blow, or being hit, ends it |
+| R | Blends into the background for 6 seconds. Foes only notice him from close by, and the first blow sends them twice as far and hurts more. That blow, or being hit after the first second, ends it |
 
 The numbers are in `Rules/RBCrawl.h` and `Rules/RBLine.h`.
 
@@ -65,7 +65,7 @@ Captain Eagle gives the six nearest officers their orders with R (Y on a gamepad
 |---|---|
 | Tap R at a villain, or at a spot with villains around it | Attack. They share the villains out, clear the area, then guard it for 20 seconds |
 | Tap R at quiet ground | Hold that point for a minute, marked with a flag. They fight whoever comes near, but are not lured away |
-| Tap R at a civilian | Get trapped people out |
+| Tap R at a civilian, with trapped people nearby | Get trapped people out |
 | Hold R | Rally: they fall in behind him. Every 18 seconds the cry also gives officers and heroes nearby some health and 35% harder hits for 10 seconds |
 
 On the ground, E throws the star shield. It spins off to whoever is nearest the crosshair, bounces between up to five villains, chips walls and cars, and flies back to him. He cannot block with it until it is back.
@@ -87,7 +87,7 @@ Blocks only cover the front, and enough heavy blows break one. Enemies use the s
 Blows that land burst into a comic book bubble. Light punches say POP, BIFF or SMACK, heavy ones KLAM or WHAM, and a knockout or a slam gets the biggest. Yours are yellow, blue and red; purple ones with green letters are hits on you or by villains. Words, colors, sizes and how long they stay are in `Source/RumbleBorough/Rules/RBBubble.h`. No import is needed.
 
 ## Watching it play itself
-`UnrealEditor.exe RumbleBorough.uproject -game -Reel` plays a combo, a block, a gang fight, a run of swings, Gecko climbing and striking, the police following orders, Bulk's throws and slam, and Lightning Man's storm, writes the results to the log, and closes. `-Showcase` knocks buildings down instead.
+`UnrealEditor.exe RumbleBorough.uproject -game -Reel` plays a combo, a block, a gang fight, a run of swings, Gecko climbing and striking, the police following orders, Bulk's throws and slam, and Lightning Man's storm, writes the results to the log, and closes. Add `-ReelScene=4` to play only the fifth scene. `-Showcase` knocks buildings down instead.
 
 ## Camera
 The mouse or right stick turns the view, and the wheel sets how far back it sits. Press minus or plus to change the turning speed, and I to invert up and down; the game remembers all three. Only walls and ceilings bring the camera closer, and people and cars never do.
