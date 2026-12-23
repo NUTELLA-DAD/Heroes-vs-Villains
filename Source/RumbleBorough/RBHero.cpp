@@ -237,7 +237,10 @@ void ARBHero::Companion(float DeltaSeconds)
 	const FVector ToLeader = Leader->GetActorLocation() - GetActorLocation();
 	if (ToLeader.Size() > 4500.0)
 	{
-		SetActorLocation(Leader->GetActorLocation() + FVector(FMath::FRandRange(-300.f, 300.f), FMath::FRandRange(-300.f, 300.f), 100), false, nullptr, ETeleportType::TeleportPhysics);
+		// Catch up once the leader is back on their feet, and from behind, so nobody appears in the way of a swing.
+		if (Cast<ARBCharacter>(Leader) && (Cast<ARBCharacter>(Leader)->GetCharacterMovement()->IsFalling() || Leader->GetVelocity().Size() > 1400.0)) return;
+		const FVector Behind = -Leader->GetActorForwardVector() * FMath::FRandRange(180.f, 380.f) + Leader->GetActorRightVector() * FMath::FRandRange(-250.f, 250.f);
+		SetActorLocation(Leader->GetActorLocation() + Behind + FVector(0, 0, 100), false, nullptr, ETeleportType::TeleportPhysics);
 		return;
 	}
 	AssistIn -= DeltaSeconds;
