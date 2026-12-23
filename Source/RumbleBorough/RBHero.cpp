@@ -15,6 +15,7 @@
 #include "RBIce.h"
 #include "RBNpc.h"
 #include "RBPortal.h"
+#include "RBProp.h"
 #include "RBTether.h"
 #include "RBVehicle.h"
 #include "RBWorldFx.h"
@@ -570,6 +571,7 @@ void ARBLatch::Swing(const FRBInput& Input, float DeltaSeconds)
 {
 	UCharacterMovementComponent* Move = GetCharacterMovement();
 	SearchIn -= DeltaSeconds;
+	SlipPastProps();
 	const FRotator Yaw(0, GetControlRotation().Yaw, 0);
 	const FVector Fore = FRotationMatrix(Yaw).GetUnitAxis(EAxis::X), Side = FRotationMatrix(Yaw).GetUnitAxis(EAxis::Y);
 	if (bHooked && (!Input.bSecondary || Input.bJumpPressed || !CanAct())) { LetGo(Input.bJumpPressed); SearchIn = Input.bJumpPressed ? 0.25f : 0.f; }
@@ -650,7 +652,10 @@ void ARBLatch::Swing(const FRBInput& Input, float DeltaSeconds)
 	SetActorRotation(FMath::RInterpTo(GetActorRotation(), FRotator(0, Asked.Rotation().Yaw, 0), DeltaSeconds, 9.f));
 	// Past the top of the arc there is nothing left to gain, so the line lets go by itself.
 	const FVector FromPivot = Here - FVector(Line.Pivot.X, Line.Pivot.Y, Line.Pivot.Z);
-	if (FromPivot.Z > -150.0 && FromPivot.Dot(Fore) > 0.0) { LetGo(false); SearchIn = 0.3f; return; }
+	const double Past = FromPivot.Dot(Fore);
+	// Well up the far side is far enough too: from there the line would only pull them back.
+	const bool bSpent = Asked.Z > 0.0 && FromPivot.Z > -0.6 * FromPivot.Size();
+	if (Past > 0.0 && (FromPivot.Z > -150.0 || bSpent)) { LetGo(false); SearchIn = 0.3f; return; }
 	LineOut = FMath::Min(1.f, LineOut + DeltaSeconds / 0.09f);
 	DrawCable();
 }
@@ -681,6 +686,35 @@ bool ARBLatch::Vault(const FVector& Fore)
 		return true;
 	}
 	return false;
+}
+
+void ARBLatch::SlipPastProps()
+{
+	UCapsuleComponent* Hull = GetCapsuleComponent();
+	const UCharacterMovementComponent* Move = GetCharacterMovement();
+	const FVector Here = GetActorLocation();
+	for (int32 I = Passing.Num() - 1; I >= 0; --I)
+	{
+		AActor* Prop = Passing[I].Get();
+		// Solid again once they are clear of it.
+		if (Prop && (Move->IsFalling() || FVector::Dist2D(Prop->GetActorLocation(), Here) < 260.0)) continue;
+		if (Prop) Hull->IgnoreActorWhenMoving(Prop, false);
+		Passing.RemoveAt(I);
+	}
+	if (!Move->IsFalling() || Move->Velocity.Size() < 900.0) return;
+	TArray<FHitResult> Hits;
+	FCollisionQueryParams Params;
+	Params.AddIgnoredActor(this);
+	FCollisionObjectQueryParams Kinds(ECC_WorldDynamic);
+	Kinds.AddObjectTypesToQuery(ECC_PhysicsBody);
+	GetWorld()->SweepMultiByObjectType(Hits, Here, Here + Move->Velocity * 0.15, FQuat::Identity, Kinds, FCollisionShape::MakeSphere(100.f), Params);
+	for (const FHitResult& Hit : Hits)
+	{
+		AActor* Prop = Cast<ARBProp>(Hit.GetActor());
+		if (!Prop || Passing.Contains(Prop)) continue;
+		Hull->IgnoreActorWhenMoving(Prop, true);
+		Passing.Add(Prop);
+	}
 }
 
 void ARBLatch::DrawCable()
