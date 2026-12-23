@@ -131,8 +131,10 @@ void URBWeapon::Strike()
 		ARBCharacter* Victim = Cast<ARBCharacter>(Hit.GetActor());
 		if (!Victim || Struck.Contains(Victim) || !Who->IsFoe(Victim)) continue;
 		Struck.Add(Victim);
+		const float Before = Victim->Health;
 		Victim->TakeHit((bPipe ? 26.f : 20.f) * Who->Damage(), Push * (bPipe ? 620.0 : 480.0) + FVector(0, 0, 260), Who);
-		if (ARBWorldFx* Fx = ARBWorldFx::Get(GetWorld())) Fx->Popup(bPipe ? TEXT("CLONK!") : TEXT("THWACK!"), Victim->GetActorLocation() + FVector(0, 0, 130), FLinearColor(1.f, 0.7f, 0.2f));
+		ARBWorldFx* Fx = ARBWorldFx::Get(GetWorld());
+		if (Fx && Victim->Health < Before) Fx->Smack(Victim->GetActorLocation() + FVector(0, 0, 60), RB::EHit::Heavy, Who, Victim, bPipe ? "CLONK!" : "THWACK!");
 	}
 }
 
