@@ -35,7 +35,7 @@ void ARBGameMode::StartPlay()
 		return;
 	}
 
-	UClass* Classes[] = { ARBQuarry::StaticClass(), ARBLatch::StaticClass(), ARBHero1::StaticClass(), ARBKite::StaticClass(), ARBSquall::StaticClass(), ARBKnox::StaticClass(),
+	UClass* Classes[] = { ARBBulk::StaticClass(), ARBLatch::StaticClass(), ARBHero1::StaticClass(), ARBKite::StaticClass(), ARBSquall::StaticClass(), ARBKnox::StaticClass(),
 		ARBMagnet::StaticClass(), ARBFrost::StaticClass(), ARBGiant::StaticClass() };
 	for (int32 I = 0; I < static_cast<int32>(UE_ARRAY_COUNT(Classes)); ++I)
 	{

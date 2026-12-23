@@ -16,8 +16,8 @@ void ARBProp::Assemble(ERBProp InKind, const FLinearColor& Color)
 	using namespace RBArt;
 	const FLinearColor Iron(0.05f, 0.2f, 0.17f), Bark(0.3f, 0.17f, 0.09f), Leaf(0.2f, 0.52f, 0.1f), Leaf2(0.38f, 0.68f, 0.14f);
 	// Parts are placed relative to the hull's middle; Floor is where the prop meets the ground.
-	const double Tall = Kind == ERBProp::Lamp ? 560 : Kind == ERBProp::Signal ? 620 : Kind == ERBProp::Tree ? 300 : Kind == ERBProp::Sign ? 330 : Kind == ERBProp::Mailbox ? 130 : 90;
-	const double Wide = Kind == ERBProp::Planter ? 110 : Kind == ERBProp::Bin || Kind == ERBProp::Mailbox ? 70 : 40;
+	const double Tall = Kind == ERBProp::Lamp ? 560 : Kind == ERBProp::Signal ? 620 : Kind == ERBProp::Tree ? 300 : Kind == ERBProp::Sign ? 330 : Kind == ERBProp::Mailbox ? 130 : Kind == ERBProp::Slab ? 58 : 90;
+	const double Wide = Kind == ERBProp::Slab ? 170 : Kind == ERBProp::Planter ? 110 : Kind == ERBProp::Bin || Kind == ERBProp::Mailbox ? 70 : 40;
 	const double Floor = -Tall * 0.5;
 	Hull->SetBoxExtent(FVector(Wide * 0.5, Wide * 0.5, Tall * 0.5));
 	AddActorWorldOffset(FVector(0, 0, Tall * 0.5));
@@ -75,6 +75,13 @@ void ARBProp::Assemble(ERBProp InKind, const FLinearColor& Color)
 		Part(this, Hull, EShape::Cube, FVector(0, 0, Floor + 58), FVector(60, 56, 80), Color);
 		Part(this, Hull, EShape::Cylinder, FVector(0, 0, Floor + 98), FVector(60, 60, 56), Color, FRotator(0, 0, 90));
 		Part(this, Hull, EShape::Cube, FVector(28, 0, Floor + 104), FVector(12, 42, 8), FLinearColor(0.9f, 0.9f, 0.88f));
+		break;
+	case ERBProp::Slab:
+		// A piece torn out of the ground: paving in the color it came from, on broken concrete and earth.
+		Part(this, Hull, EShape::Cube, FVector(0, 0, Floor + 49), FVector(166, 150, 18), Color, FRotator(0, 4, 0));
+		Part(this, Hull, EShape::Cube, FVector(12, -8, Floor + 47), FVector(130, 168, 16), Color * 0.92f, FRotator(0, 38, 0));
+		Part(this, Hull, EShape::Cube, FVector(-6, 6, Floor + 30), FVector(138, 126, 26), FLinearColor(0.4f, 0.36f, 0.33f), FRotator(5, 20, -4));
+		Part(this, Hull, EShape::Cube, FVector(8, 0, Floor + 14), FVector(92, 88, 28), FLinearColor(0.16f, 0.1f, 0.07f), FRotator(-7, 48, 6));
 		break;
 	default:
 		Part(this, Hull, EShape::Cylinder, FVector(0, 0, Floor + 42), FVector(62, 62, 84), Iron);

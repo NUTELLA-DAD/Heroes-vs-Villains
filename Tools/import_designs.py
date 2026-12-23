@@ -9,11 +9,12 @@ import unreal
 
 SOURCE = os.path.join(unreal.Paths.convert_relative_path_to_full(unreal.Paths.project_dir()), "Art", "Designs")
 TARGET = "/Game/Custom"
-HEIGHTS = {"Thug": 179, "Alien": 179, "Civilian": 179, "Officer": 179, "Hero1": 179}
+HEIGHTS = {"Thug": 179, "Alien": 179, "Civilian": 179, "Officer": 179, "Hero1": 179, "Bulk": 211}
 SHIELDS = ("Hero1",)  # designs that carry a shield, in a file of its own
 MOVES = ("Idle", "Walk", "Run", "Panic", "Wave", "Jump", "Fall", "Land", "Attack", "AttackB", "Guard", "Hit",
          "Lift", "Hold", "Throw", "Lower", "Scoop", "Cradle", "SetDown", "Held", "Cradled", "Rip", "Bat", "Swing", "Aim", "Shoot",
          "Stance", "Jab", "Cross", "Uppercut", "Kick", "Heavy", "Block", "BlockHit", "Dodge", "HitB", "Down", "GetUp")
+EXTRA = {"Bulk": ("Pitch", "Spin")}  # moves only one design has
 tools = unreal.AssetToolsHelpers.get_asset_tools()
 
 
@@ -151,10 +152,10 @@ for name, height in HEIGHTS.items():
         paint(mesh, name, texture)
         if name in SHIELDS:
             bring_in_shield(name)
-    for move in MOVES:
+    for move in MOVES + EXTRA.get(name, ()):
         clip_name = f"{name}_{move}"
         bring_in(os.path.join(SOURCE, clip_name + ".fbx"), mesh.get_editor_property("skeleton"))
         if not isinstance(unreal.EditorAssetLibrary.load_asset(f"{TARGET}/{clip_name}"), unreal.AnimSequence):
             complain(f"{clip_name} did not import as an animation")
 unreal.EditorAssetLibrary.save_directory(TARGET)
-unreal.log(f"Designs: {len(HEIGHTS)} characters with {len(MOVES)} moves each, {bad} problems")
+unreal.log(f"Designs: {len(HEIGHTS)} characters with at least {len(MOVES)} moves each, {bad} problems")

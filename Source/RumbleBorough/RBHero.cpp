@@ -10,6 +10,7 @@
 #include "GameFramework/SpringArmComponent.h"
 #include "Misc/PackageName.h"
 #include "RBArt.h"
+#include "RBBridge.h"
 #include "RBBuilding.h"
 #include "RBCombat.h"
 #include "RBGameMode.h"
@@ -213,21 +214,24 @@ void ARBHero::Drive(const FRBInput& Input, float DeltaSeconds)
 	{
 		FString Why;
 		if (!Grip->IsEmpty()) Grip->SetDown();
-		else if (!Grip->TakeNearest(&Why) && !Why.IsEmpty()) Say(Why);
+		else if (!Grip->TakeNearest(&Why) && !FindLoad() && !Why.IsEmpty()) Say(Why);
 	}
 	if (!Grip->IsEmpty())
 	{
-		if (Grip->IsHolding() && (Input.bPrimaryPressed || Input.bSecondaryPressed))
-		{
-			FaceAim();
-			if (Grip->HasBat() && Input.bPrimaryPressed) Grip->Swing();
-			else Grip->Throw(AimPoint(6000.f) - GetActorLocation());
-		}
+		UseLoad(Input);
 		return;
 	}
 	if (!Talent) UsePowers(Input, DeltaSeconds);
 	else if (!IsHeld() && StunTime <= 0.f) Talent->Use(Input, { AimDirection(), AimPoint(4500.f) }, DeltaSeconds);
 	if (Input.bPartnerPressed) PartnerMove();
+}
+
+void ARBHero::UseLoad(const FRBInput& Input)
+{
+	if (!Grip->IsHolding() || !(Input.bPrimaryPressed || Input.bSecondaryPressed)) return;
+	FaceAim();
+	if (Grip->HasBat() && Input.bPrimaryPressed) Grip->Swing();
+	else Grip->Throw(AimPoint(6000.f) - GetActorLocation());
 }
 
 void ARBHero::Companion(float DeltaSeconds)
@@ -353,51 +357,67 @@ void ARBHero::Tick(float DeltaSeconds)
 	}
 }
 
-// ---------------------------------------------------------------- Quarry
+// ---------------------------------------------------------------- Bulk
 
-ARBQuarry::ARBQuarry()
+ARBBulk::ARBBulk()
 {
 	Stars = 4;
 	BodyType = ERBBody::Oversize;
-	Title = TEXT("QUARRY");
-	Blurb = TEXT("The higher the drop, the harder the slam");
-	Controls = TEXT("LMB combo | RMB super leap, RMB again in the air to slam | E grab a line and swing it, release to throw | Q ask Latch for a line");
-	MassRatio = 3.f;
+	Title = TEXT("BULK");
+	Blurb = TEXT("The higher the drop, the harder the slam. Throws anything, even the street");
+	Controls = TEXT("LMB combo | RMB super leap, hold it to leap higher, RMB again in the air to slam where you aim | R charge | E or C grab anything, or tear up the street | with something in hand: LMB baseball throw, hold RMB to spin it and let go to launch | Q ask Latch for a line");
+	MassRatio = 5.f;
 	RunSpeed = 640.f;
-	Look.Suit = FLinearColor(0.95f, 0.55f, 0.12f);
-	Look.Accent = FLinearColor(0.3f, 0.2f, 0.42f);
-	Look.Skin = FLinearColor(0.62f, 0.58f, 0.66f);
+	Look.Suit = FLinearColor(0.02f, 0.16f, 0.28f);
+	Look.Accent = FLinearColor(0.1f, 0.11f, 0.15f);
+	Look.Skin = FLinearColor(0.85f, 0.3f, 0.06f);
 	Look.Bulk = 1.9f;
 }
 
-void ARBQuarry::BuildBody()
+void ARBBulk::BuildBody()
 {
 	using namespace RBArt;
 	Super::BuildBody();
-	// Hard hat, shoulder boulders and wrecking-ball fists.
-	Part(this, Head, EShape::Sphere, FVector(-2, 0, 18), FVector(80, 82, 54), FLinearColor(1.f, 0.8f, 0.1f));
-	Part(this, Head, EShape::Cylinder, FVector(6, 0, 12), FVector(98, 92, 6), FLinearColor(1.f, 0.8f, 0.1f));
+	// Only seen until his own design is imported: swept blue hair, big fists and glowing cuffs.
+	const FLinearColor Hair(0.02f, 0.08f, 0.3f), Glow(0.05f, 0.85f, 1.f);
+	Part(this, Head, EShape::Sphere, FVector(-8, 0, 20), FVector(78, 80, 50), Hair);
+	Part(this, Head, EShape::Cone, FVector(18, 0, 38), FVector(40, 50, 36), Hair, FRotator(-35, 0, 0));
 	for (USceneComponent* Arm : { ArmL.Get(), ArmR.Get() })
 	{
-		Part(this, Arm, EShape::Cube, FVector(0, 0, 4), FVector(50, 48, 40), Look.Skin, FRotator(15, 30, 10));
-		Part(this, Arm, EShape::Sphere, FVector(0, 0, -50), FVector(62, 62, 62), Look.Accent);
+		Part(this, Arm, EShape::Sphere, FVector(0, 0, -54), FVector(60, 60, 60), Look.Suit);
+		Part(this, Arm, EShape::Cylinder, FVector(0, 0, -30), FVector(64, 64, 20), Look.Accent);
+		Part(this, Arm, EShape::Cube, FVector(30, 0, -30), FVector(8, 24, 8), Glow);
 	}
-	Part(this, Body, EShape::Cube, FVector(26, 0, 84), FVector(16, 50, 34), FLinearColor(0.95f, 0.9f, 0.8f), FRotator(0, 0, 45));
 }
 
-void ARBQuarry::UsePowers(const FRBInput& Input, float DeltaSeconds)
+void ARBBulk::UsePowers(const FRBInput& Input, float DeltaSeconds)
 {
 	const bool bAir = GetCharacterMovement()->IsFalling();
 	if (Input.bSecondaryPressed)
 	{
-		if (!bAir) LaunchCharacter(AimDirection().GetSafeNormal2D() * 700.0 + FVector(0, 0, 2600), true, true);
-		else { bSlamming = true; LaunchCharacter(FVector(GetVelocity().X * 0.5, GetVelocity().Y * 0.5, -4200), true, true); }
+		if (bAir) Slam();
+		else if (CanAct()) Crouched = 0.f;
+	}
+	if (Crouched >= 0.f)
+	{
+		Crouched += DeltaSeconds;
+		if (bAir || !CanAct()) Crouched = -1.f;
+		else if (!Input.bSecondary)
+		{
+			LaunchCharacter(AimDirection().GetSafeNormal2D() * 700.0 + FVector(0, 0, RB::LeapSpeed(Crouched)), true, true);
+			if (ARBWorldFx* Fx = ARBWorldFx::Get(GetWorld()))
+			{
+				Fx->Dust(GetActorLocation() - FVector(0, 0, 70), 150.f);
+				Fx->AddShake(0.15f + 0.25f * RB::LeapCharge(Crouched));
+			}
+			Crouched = -1.f;
+		}
 	}
 	if (Input.bGrabPressed && !Tether.IsValid())
 	{
 		ARBTether* Line = ARBTether::FindNear(GetWorld(), GetActorLocation(), 420.f);
 		if (Line && Line->TakeHold(this)) { Tether = Line; Say(TEXT("Round and round!")); }
-		else Grip->TakeNearest();
+		else if (!Grip->TakeNearest()) FindLoad();
 	}
 	bArmsUp = Tether.IsValid();
 	if (Input.bGrabReleased)
@@ -406,11 +426,113 @@ void ARBQuarry::UsePowers(const FRBInput& Input, float DeltaSeconds)
 		if (Tether.IsValid()) Tether->Release(AimDirection());
 		Tether = nullptr;
 	}
+	if (Input.bCommandPressed && ChargeLeft <= 0.f && ChargeIn <= 0.f && !bAir && CanAct() && !Tether.IsValid())
+	{
+		ChargeLeft = RB::ChargeLasts;
+		ChargeIn = RB::ChargeLasts + RB::ChargeRest;
+		NextHit = Blocked = 0.f;
+		Crouched = -1.f;
+		FaceAim();
+		Say(TEXT("COMING THROUGH!"));
+	}
 }
 
-void ARBQuarry::SwingLine(ARBTether* Line) { Tether = Line; }
+// Straight down is quickest, but he drifts towards whatever is being looked at.
+void ARBBulk::Slam()
+{
+	bSlamming = true;
+	const FVector To = AimPoint(6000.f) - GetActorLocation();
+	const double Seconds = FMath::Max(0.12, -To.Z / RB::SlamSpeed);
+	const FVector Drift = To.Z < -150.0 ? FVector(To.X, To.Y, 0) / Seconds : GetVelocity() * FVector(0.5, 0.5, 0);
+	LaunchCharacter(Drift.GetClampedToMaxSize(2400.0) + FVector(0, 0, -RB::SlamSpeed), true, true);
+}
 
-void ARBQuarry::PartnerMove()
+void ARBBulk::Tick(float DeltaSeconds)
+{
+	Super::Tick(DeltaSeconds);
+	ChargeIn -= DeltaSeconds;
+	// Barely moves while gathering himself for a big leap.
+	if (Crouched >= 0.f) GetCharacterMovement()->MaxWalkSpeed = 220.f;
+	if (ChargeLeft > 0.f) Charge(DeltaSeconds);
+}
+
+// Head down and straight on, through people, cars and walls, steered by looking.
+void ARBBulk::Charge(float DeltaSeconds)
+{
+	UCharacterMovementComponent* Move = GetCharacterMovement();
+	ChargeLeft -= DeltaSeconds;
+	if (!CanAct() || !IsPlayed() || !Grip->IsEmpty()) { ChargeLeft = 0.f; return; }
+	const FVector Now = GetActorForwardVector(), Want = AimDirection().GetSafeNormal2D();
+	const FVector Way = FMath::VInterpNormalRotationTo(Now, Want, DeltaSeconds, 110.f).GetSafeNormal2D();
+	// Stopped dead for a moment, there is something here even he can not get through.
+	Blocked = GetVelocity().Size2D() < 300.0 ? Blocked + DeltaSeconds : 0.f;
+	NextHit -= DeltaSeconds;
+	if (NextHit <= 0.f)
+	{
+		NextHit = 0.12f;
+		RBCombat::Blast(GetWorld(), GetActorLocation() + Way * 120.0 + FVector(0, 0, 45), RB::ChargePower, 190.f, this, Way * 900.0);
+	}
+	if (Blocked > 0.5f) { ChargeLeft = 0.f; return; }
+	SetActorRotation(FRotator(0, Way.Rotation().Yaw, 0));
+	Move->MaxWalkSpeed = RB::ChargeSpeed;
+	Move->Velocity = FVector(Way.X * RB::ChargeSpeed, Way.Y * RB::ChargeSpeed, Move->Velocity.Z);
+}
+
+void ARBBulk::UseLoad(const FRBInput& Input)
+{
+	Crouched = -1.f;
+	if (Grip->IsSpinning())
+	{
+		if (!Input.bSecondary) Grip->Fling(AimPoint(6000.f));
+		return;
+	}
+	// Someone being rescued is not a baseball.
+	const bool bThrowable = Grip->IsHolding() && !Grip->IsCradling();
+	if (bThrowable && Input.bSecondaryPressed) Grip->Spin();
+	else if (bThrowable && Input.bPrimaryPressed && !Grip->HasBat())
+	{
+		FaceAim();
+		Grip->Pitch(AimPoint(6000.f));
+	}
+	else Super::UseLoad(Input);
+}
+
+// Nothing to throw, so he makes something: a slab of whatever he is standing on, as long as it is the ground.
+bool ARBBulk::FindLoad()
+{
+	if (!CanAct() || !Grip->IsEmpty() || GetCharacterMovement()->IsFalling()) return false;
+	const FVector Ahead = GetActorLocation() + GetActorForwardVector() * 170.0;
+	FHitResult Ground;
+	FCollisionQueryParams Params;
+	Params.AddIgnoredActor(this);
+	if (!GetWorld()->LineTraceSingleByObjectType(Ground, Ahead, Ahead - FVector(0, 0, 160), FCollisionObjectQueryParams(ECC_WorldStatic), Params)) return false;
+	if (Ground.ImpactNormal.Z < 0.9 || Cast<ARBBuilding>(Ground.GetActor()) || Cast<ARBBridge>(Ground.GetActor())) return false;
+	const FVector At = Ground.ImpactPoint;
+	ARBProp* Slab = GetWorld()->SpawnActor<ARBProp>(At - FVector(0, 0, 50), FRotator(0, GetActorRotation().Yaw, 0));
+	if (!Slab) return false;
+	// Pavements stand a step above the road and are paler.
+	Slab->Assemble(ERBProp::Slab, At.Z > 6.0 ? FLinearColor(0.62f, 0.57f, 0.5f) : FLinearColor(0.12f, 0.125f, 0.16f));
+	if (!Grip->Take(Slab)) { Slab->Destroy(); return false; }
+	if (ARBWorldFx* Fx = ARBWorldFx::Get(GetWorld()))
+	{
+		Fx->Crater(At, 240.f, 280.f);
+		Fx->AddShake(0.3f);
+	}
+	Say(TEXT("This'll do!"));
+	return true;
+}
+
+void ARBBulk::Companion(float DeltaSeconds)
+{
+	Crouched = -1.f;
+	// Someone else was picked in the middle of a spin.
+	if (Grip->IsSpinning()) { Grip->Fling(GetActorLocation() + GetActorForwardVector() * 2500.0); return; }
+	Super::Companion(DeltaSeconds);
+}
+
+void ARBBulk::SwingLine(ARBTether* Line) { Tether = Line; }
+
+void ARBBulk::PartnerMove()
 {
 	// Latch hooks the nearest foe if there is one, otherwise she offers herself as the payload.
 	ARBLatch* Latch = Teammate<ARBLatch>();
@@ -421,20 +543,20 @@ void ARBQuarry::PartnerMove()
 	Say(TEXT("Latch: line's yours! (hold E)"));
 }
 
-void ARBQuarry::RideUpdraft(const FVector& Target)
+void ARBBulk::RideUpdraft(const FVector& Target)
 {
 	SetActorLocation(Target + FVector(0, 0, 2400), false, nullptr, ETeleportType::TeleportPhysics);
 	bSlamming = true;
 	LaunchCharacter(FVector(0, 0, -1500), true, true);
 }
 
-void ARBQuarry::OnHeavyLanding(float FallHeight)
+void ARBBulk::OnHeavyLanding(float FallHeight)
 {
 	if (!bSlamming && FallHeight < 500.f) return;
-	const RB::FSlam Slam = RB::SlamFromFall(bSlamming ? 100.f : 46.f, MassRatio, FallHeight);
+	const RB::FSlam Quake = RB::SlamFromFall(bSlamming ? RB::SlamPower : RB::DropPower, MassRatio, FallHeight);
 	bSlamming = false;
-	RBCombat::Blast(GetWorld(), GetActorLocation() - FVector(0, 0, 80), Slam.Power, Slam.Radius, this);
-	Say(FString::Printf(TEXT("KRA-DOOM x%.1f"), Slam.Multiplier));
+	RBCombat::Blast(GetWorld(), GetActorLocation() - FVector(0, 0, 80), Quake.Power, Quake.Radius, this);
+	Say(FString::Printf(TEXT("KRA-DOOM x%.1f"), Quake.Multiplier));
 }
 
 // ---------------------------------------------------------------- Latch
@@ -445,7 +567,7 @@ ARBLatch::ARBLatch()
 	BodyType = ERBBody::Small;
 	Title = TEXT("LATCH");
 	Blurb = TEXT("Hook anything, swing from everything");
-	Controls = TEXT("LMB combo | hold RMB to swing, let go to fly, hold again to catch the next one | Space jump off higher | E hook a person or car | Q have Quarry spin you, Space to let go");
+	Controls = TEXT("LMB combo | hold RMB to swing, let go to fly, hold again to catch the next one | Space jump off higher | E hook a person or car | Q have Bulk spin you, Space to let go");
 	RunSpeed = 900.f;
 	Look.Suit = FLinearColor(0.08f, 0.5f, 0.45f);
 	Look.Accent = FLinearColor(0.95f, 0.92f, 0.3f);
@@ -484,7 +606,7 @@ void ARBLatch::UsePowers(const FRBInput& Input, float DeltaSeconds)
 	{
 		LetGo(false);
 		Cable->SetVisibility(false);
-		// Being spun by Quarry: choose the moment to let go.
+		// Being spun by Bulk: choose the moment to let go.
 		if (Input.bJumpPressed && Tether.IsValid()) { Tether->Release(AimDirection()); Tether = nullptr; }
 		return;
 	}
@@ -757,12 +879,12 @@ bool ARBLatch::GoThrough(const ARBPortal* In, const FVector& Exit, double Yaw, c
 
 void ARBLatch::PartnerMove()
 {
-	ARBQuarry* Quarry = Teammate<ARBQuarry>();
-	if (!Quarry || Quarry->IsOut() || IsHeld()) return;
-	Quarry->SetActorLocation(GetActorLocation() - GetActorRightVector() * 240.0 + FVector(0, 0, 40), false, nullptr, ETeleportType::TeleportPhysics);
+	ARBBulk* Bulk = Teammate<ARBBulk>();
+	if (!Bulk || Bulk->IsOut() || IsHeld()) return;
+	Bulk->SetActorLocation(GetActorLocation() - GetActorRightVector() * 240.0 + FVector(0, 0, 40), false, nullptr, ETeleportType::TeleportPhysics);
 	ARBTether* Rope = FireLine(nullptr);
-	if (Rope->TakeHold(Quarry)) Quarry->SwingLine(Rope);
-	Say(TEXT("Quarry: hang on! (Space to let go)"));
+	if (Rope->TakeHold(Bulk)) Bulk->SwingLine(Rope);
+	Say(TEXT("Bulk: hang on! (Space to let go)"));
 }
 
 // ---------------------------------------------------------------- Captain Eagle (Hero1)
@@ -1254,7 +1376,7 @@ ARBSquall::ARBSquall()
 	BodyType = ERBBody::Slim;
 	Title = TEXT("SQUALL");
 	Blurb = TEXT("What goes up comes down harder");
-	Controls = TEXT("LMB combo | RMB call lightning (hit a cable to shock whoever is hooked) | E updraft | Q lift Quarry sky-high for a slam");
+	Controls = TEXT("LMB combo | RMB call lightning (hit a cable to shock whoever is hooked) | E updraft | Q lift Bulk sky-high for a slam");
 	MassRatio = 1.1f;
 	Look.Suit = FLinearColor(0.98f, 0.8f, 0.12f);
 	Look.Accent = FLinearColor(0.16f, 0.3f, 0.62f);
@@ -1338,10 +1460,10 @@ void ARBSquall::UsePowers(const FRBInput& Input, float DeltaSeconds)
 
 void ARBSquall::PartnerMove()
 {
-	ARBQuarry* Quarry = Teammate<ARBQuarry>();
-	if (!Quarry || Quarry->IsOut() || Quarry->IsHeld()) return;
-	Quarry->RideUpdraft(AimPoint(2500.f));
-	Say(TEXT("Quarry: up, up, and... down!"));
+	ARBBulk* Bulk = Teammate<ARBBulk>();
+	if (!Bulk || Bulk->IsOut() || Bulk->IsHeld()) return;
+	Bulk->RideUpdraft(AimPoint(2500.f));
+	Say(TEXT("Bulk: up, up, and... down!"));
 }
 
 // ---------------------------------------------------------------- Knox
@@ -1352,7 +1474,7 @@ ARBKnox::ARBKnox()
 	BodyType = ERBBody::Slim;
 	Title = TEXT("KNOX");
 	Blurb = TEXT("Every wall is a door");
-	Controls = TEXT("LMB blue portal | RMB orange portal | hold E portal shield, shots come out of the orange one | R combo | Ctrl close both | Q drop Quarry on your aim");
+	Controls = TEXT("LMB blue portal | RMB orange portal | hold E portal shield, shots come out of the orange one | R combo | Ctrl close both | Q drop Bulk on your aim");
 	Look.Suit = FLinearColor(0.24f, 0.14f, 0.5f);
 	Look.Accent = FLinearColor(0.1f, 0.6f, 1.f);
 	Look.Skin = FLinearColor(0.5f, 0.33f, 0.22f);
@@ -1466,19 +1588,19 @@ void ARBKnox::Companion(float DeltaSeconds)
 
 void ARBKnox::PartnerMove()
 {
-	ARBQuarry* Quarry = Teammate<ARBQuarry>();
-	if (!Quarry || Quarry->IsOut() || Quarry->IsHeld()) return;
+	ARBBulk* Bulk = Teammate<ARBBulk>();
+	if (!Bulk || Bulk->IsOut() || Bulk->IsHeld()) return;
 	const FCollisionObjectQueryParams Solid(ECC_WorldStatic);
 	FHitResult Ground;
-	const FVector Feet = Quarry->GetActorLocation();
-	if (!GetWorld()->LineTraceSingleByObjectType(Ground, Feet, Feet - FVector(0, 0, 400), Solid, FCollisionQueryParams())) { Say(TEXT("Quarry's not on the ground")); return; }
-	// Blue opens under Quarry's feet, orange in the sky over the target.
+	const FVector Feet = Bulk->GetActorLocation();
+	if (!GetWorld()->LineTraceSingleByObjectType(Ground, Feet, Feet - FVector(0, 0, 400), Solid, FCollisionQueryParams())) { Say(TEXT("Bulk's not on the ground")); return; }
+	// Blue opens under Bulk's feet, orange in the sky over the target.
 	const FVector Target = AimPoint(4500.f);
 	LowerShield();
 	OpenAt(1, Target + FVector(0, 0, 2600), FVector(0, 0, -1), false);
 	OpenAt(0, FVector(Ground.ImpactPoint) + FVector(0, 0, 3), FVector::UpVector, true);
-	Quarry->BraceToSlam();
-	Say(TEXT("Quarry: mind the gap!"));
+	Bulk->BraceToSlam();
+	Say(TEXT("Bulk: mind the gap!"));
 }
 
 // ---------------------------------------------------------------- One power each

@@ -10,7 +10,7 @@ class ARBNpc;
 class ARBPlayerController;
 class UCameraComponent;
 
-// Plays the game by itself: a combo, blocks and parries, a gang fight, then a run of swings. Only spawned with -Reel.
+// Plays the game by itself: a combo, blocks and parries, a gang fight, a run of swings, then Bulk's throws, charge and slam. Only spawned with -Reel.
 // It presses the same buttons a player would, so it films and checks the real thing. Closes the game when it is done.
 UCLASS()
 class ARBReel : public AActor
@@ -29,6 +29,7 @@ private:
 	FRBInput Script(float DeltaSeconds);
 	FRBInput AutoFight(float DeltaSeconds);
 	FRBInput AutoSwing(float DeltaSeconds);
+	FRBInput Strongman(float DeltaSeconds);
 	void Film(float DeltaSeconds);
 
 	UPROPERTY() TObjectPtr<UCameraComponent> Camera;

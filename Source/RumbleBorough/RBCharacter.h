@@ -67,6 +67,8 @@ public:
 	virtual FVector MirrorDirection(const FVector& Incoming) const { return -Incoming; }
 
 	bool IsFoe(const ARBCharacter* Other) const;
+	// Too heavy for light blows or a speeding car to budge.
+	virtual bool StandsFirm() const { return false; }
 	bool IsOut() const { return bOut; }
 
 	// Being swung or carried: normal movement is off until released.
@@ -141,6 +143,8 @@ protected:
 	virtual void OnBlowLanded(const RB::FStrike& Blow, int32 Victims) {}
 	// Whether fists break walls and dent cars.
 	virtual bool SmashesThings() const { return false; }
+	// How much further than usual fists send people, and how much more they break.
+	virtual float Wallop() const { return 1.f; }
 	// Teammates of the player leave the last blow to them.
 	virtual bool PullsPunches() const { return false; }
 	bool CanAct() const { return !bOut && !bHeld && StunTime <= 0.f && !IsDowned() && !IsFrozen(); }
@@ -151,7 +155,7 @@ protected:
 	ERBBody BodyType = ERBBody::Medium;
 	float BodySize = 1.f;
 	// Turns a design to face forwards. Set per character in DefaultGame.ini, e.g.
-	// [/Script/RumbleBorough.RBQuarry]
+	// [/Script/RumbleBorough.RBBulk]
 	// CustomBodyYaw=90
 	UPROPERTY(Config) float CustomBodyYaw = 0.f;
 

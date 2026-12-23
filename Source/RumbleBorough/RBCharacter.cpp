@@ -32,7 +32,7 @@ static const FRBPlainBody PlainBodies[] = {
 	{ TEXT("Small"), 162.0, 85.f, 293.f }, { TEXT("Medium"), 179.0, 90.f, 308.f }, { TEXT("Slim"), 189.0, 110.f, 377.f }, { TEXT("Large"), 211.0, 104.f, 357.f } };
 
 // Finished designs from Art/Designs with their own skeletons, and the ground one of their walk or run cycles covers.
-static const FRBPlainBody Designs[] = { { TEXT("Thug"), 179.0, 93.f, 319.f }, { TEXT("Alien"), 179.0, 78.f, 270.f }, { TEXT("Civilian"), 179.0, 93.f, 318.f }, { TEXT("Officer"), 179.0, 90.f, 309.f }, { TEXT("Hero1"), 179.0, 87.f, 298.f } };
+static const FRBPlainBody Designs[] = { { TEXT("Thug"), 179.0, 93.f, 319.f }, { TEXT("Alien"), 179.0, 78.f, 270.f }, { TEXT("Civilian"), 179.0, 93.f, 318.f }, { TEXT("Officer"), 179.0, 90.f, 309.f }, { TEXT("Hero1"), 179.0, 87.f, 298.f }, { TEXT("Bulk"), 211.0, 103.f, 355.f } };
 static const FRBPlainBody* FindDesign(const FString& Name)
 {
 	for (const FRBPlainBody& Design : Designs) if (Name == Design.Name) return &Design;
@@ -162,7 +162,7 @@ void ARBCharacter::WearRigged(USkeletalMesh* Rigged, const FString& Package, flo
 	// A design on the same skeleton only needs the clips that differ; the rest come from the plain body of its size.
 	static const TCHAR* Suffixes[] = { TEXT("_Idle"), TEXT("_Walk"), TEXT("_Run"), TEXT("_Panic"), TEXT("_Wave"), TEXT("_Jump"), TEXT("_Fall"), TEXT("_Land"), TEXT("_Attack"), TEXT("_AttackB"), TEXT("_Guard"), TEXT("_Hit"),
 		TEXT("_Lift"), TEXT("_Hold"), TEXT("_Throw"), TEXT("_Lower"), TEXT("_Scoop"), TEXT("_Cradle"), TEXT("_SetDown"), TEXT("_Held"), TEXT("_Cradled"), TEXT("_Rip"), TEXT("_Bat"), TEXT("_Swing"), TEXT("_Aim"), TEXT("_Shoot"),
-		TEXT("_Stance"), TEXT("_Jab"), TEXT("_Cross"), TEXT("_Uppercut"), TEXT("_Kick"), TEXT("_Heavy"), TEXT("_Block"), TEXT("_BlockHit"), TEXT("_Dodge"), TEXT("_HitB"), TEXT("_Down"), TEXT("_GetUp") };
+		TEXT("_Stance"), TEXT("_Jab"), TEXT("_Cross"), TEXT("_Uppercut"), TEXT("_Kick"), TEXT("_Heavy"), TEXT("_Block"), TEXT("_BlockHit"), TEXT("_Dodge"), TEXT("_HitB"), TEXT("_Down"), TEXT("_GetUp"), TEXT("_Pitch"), TEXT("_Spin") };
 	static_assert(UE_ARRAY_COUNT(Suffixes) == RB::MoveCount, "one suffix per move, in the order of RB::EMove");
 	const FRBPlainBody& Plain = PlainBodies[static_cast<int32>(BodyType)];
 	TArray<UAnimSequence*> Clips;
@@ -266,7 +266,7 @@ void ARBCharacter::LandBlow()
 {
 	const RB::FStrike& S = Combo.Strike();
 	const double Size = FMath::Max(1.0, GetActorScale3D().X);
-	const float Power = RB::RankOf(Stars).Punch;
+	const float Power = RB::RankOf(Stars).Punch, Heft = Wallop();
 	const FVector Ahead = GetActorForwardVector();
 	int32 Hits = 0;
 	TArray<ARBCharacter*> Near;
@@ -282,14 +282,17 @@ void ARBCharacter::LandBlow()
 	{
 		// A light blow is for one person; a heavy one sweeps everybody in front.
 		if (!S.bHeavy && Mark.IsValid() && One != Mark.Get()) continue;
-		float Amount = S.Hurt * Power * Damage();
+		float Amount = S.Hurt * Power * Damage() * FMath::Sqrt(Heft);
 		if (PullsPunches()) Amount = FMath::Min(Amount * 0.5f, FMath::Max(0.f, One->Health - 1.f));
 		const FVector Out = (One->GetActorLocation() - GetActorLocation()).GetSafeNormal2D();
-		if (One->Struck(S, Amount, Out * S.Push * Size + FVector(0, 0, S.Lift), this)) ++Hits;
+		if (!One->Struck(S, Amount, Out * S.Push * Size * Heft + FVector(0, 0, S.Lift), this)) continue;
+		++Hits;
+		// Hit hard enough, they fly like something thrown: into other people and through walls.
+		if (Heft > 1.f && S.bHeavy && One->MassRatio < 6.f && !One->bHeld) { One->bHurled = true; One->HurledBy = this; }
 	}
 	if (SmashesThings() && S.Smash > 0.f && (Hits == 0 || S.bHeavy))
 	{
-		RBCombat::Blast(GetWorld(), GetActorLocation() + Ahead * 130.0 * Size, Power * S.Smash, static_cast<float>(190.0 * Size), this, Ahead * Power * 4.0 * S.Smash, false);
+		RBCombat::Blast(GetWorld(), GetActorLocation() + Ahead * 130.0 * Size, Power * S.Smash * Heft, static_cast<float>(190.0 * Size), this, Ahead * Power * 4.0 * S.Smash * Heft, false);
 	}
 	if (Hits > 0)
 	{
@@ -313,7 +316,7 @@ bool ARBCharacter::Struck(const RB::FStrike& S, float Amount, const FVector& Lau
 	HitStop(S.Stop);
 	FightLeft = 3.f;
 	const bool bBig = MassRatio >= 6.f;
-	if (!bBig && !bHeld)
+	if (!bBig && !bHeld && (S.bHeavy || !StandsFirm()))
 	{
 		const bool bAir = GetCharacterMovement()->IsFalling();
 		FVector Fly = Launch / FMath::Sqrt(FMath::Max(1.f, MassRatio));
@@ -644,18 +647,22 @@ void ARBCharacter::TakeHit(float Amount, const FVector& Launch, AActor* Source, 
 	if (Amount > 4.f)
 	{
 		FightLeft = 3.f;
-		HitLeft = 0.36f;
-		bOtherSide = !bOtherSide;
-		if (Moves) Moves->Restart(bOtherSide ? RB::EMove::HitB : RB::EMove::Hit);
+		const bool bFlinch = bHeavyBlow || !StandsFirm();
+		if (bFlinch)
+		{
+			HitLeft = 0.36f;
+			bOtherSide = !bOtherSide;
+			if (Moves) Moves->Restart(bOtherSide ? RB::EMove::HitB : RB::EMove::Hit);
+		}
 		// A small knock does not stop someone who is already swinging hard.
-		if (MassRatio < 6.f && !(IsPlayerControlled() && Combo.IsBusy())) Combo.Stop();
+		if (bFlinch && MassRatio < 6.f && !(IsPlayerControlled() && Combo.IsBusy())) Combo.Stop();
 	}
-	if (!bHeld && Launch.SizeSquared() > FMath::Square(200.0))
+	if (!bHeld && Launch.SizeSquared() > FMath::Square(StandsFirm() ? 900.0 : 200.0))
 	{
 		if (MassRatio < 6.f) Grip->Drop();
 		LaunchCharacter(Launch.GetClampedToMaxSize(4500.0) / FMath::Max(1.f, MassRatio), false, false);
 		if (!(IsPlayerControlled() && Combo.IsBusy())) StunTime = FMath::Max(StunTime, IsPlayerControlled() ? 0.15f : 0.35f);
-		if (Launch.SizeSquared() > FMath::Square(950.0)) KnockDown();
+		if (Launch.SizeSquared() > FMath::Square(StandsFirm() ? 2200.0 : 950.0)) KnockDown();
 	}
 	if (Health <= 0.f)
 	{

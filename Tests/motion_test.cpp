@@ -5,7 +5,7 @@
 using namespace RB;
 
 static void Check(bool bOk, const char* What) { std::printf("%s %s\n", bOk ? "ok  " : "FAIL", What); if (!bOk) std::exit(1); }
-static FMotionMix Full() { FMotionMix M; const float L[] = { 2.4f, 1.f, .6f, .6f, .8f, .45f, 1.f, .38f, .52f, .52f, 1.6f, .42f }; for (int I = 0; I < MoveCount; ++I) M.Length[I] = L[I]; return M; }
+static FMotionMix Full() { FMotionMix M; const float L[] = { 2.4f, 1.f, .6f, .6f, .8f, .45f, 1.f, .38f, .52f, .52f, 1.6f, .42f }; for (int I = 0; I < static_cast<int>(sizeof L / sizeof *L); ++I) M.Length[I] = L[I]; return M; }
 static float W(const FMotionMix& M, EMove E) { return M.Weight[static_cast<int>(E)]; }
 
 int main()
@@ -50,5 +50,12 @@ int main()
 	M = Full();
 	for (int I = 0; I < 60; ++I) M.Update(EMove::Attack, 0, 1 / 60.f);
 	Check(M.Time[static_cast<int>(EMove::Attack)] <= 0.52f, "a punch plays once");
+
+	FMotionMix Plain = Full();
+	Plain.Length[static_cast<int>(EMove::Throw)] = .6f; Plain.Length[static_cast<int>(EMove::Hold)] = 1.f;
+	for (int I = 0; I < 120; ++I) Plain.Update(EMove::Pitch, 0, 1 / 60.f);
+	Check(W(Plain, EMove::Throw) > 0.99f, "a body that can not pitch throws instead");
+	for (int I = 0; I < 120; ++I) Plain.Update(EMove::Spin, 0, 1 / 60.f);
+	Check(W(Plain, EMove::Hold) > 0.99f, "a body that can not spin holds on instead");
 	std::puts("All motion tests passed");
 }
