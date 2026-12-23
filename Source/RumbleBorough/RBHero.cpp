@@ -610,21 +610,29 @@ void ARBLatch::Swing(const FRBInput& Input, float DeltaSeconds)
 		{
 			const bool bWall = FMath::Abs(Block.ImpactNormal.Z) < 0.5;
 			const FVector Along = Asked + Block.ImpactNormal * Into + (bWall ? FVector(0, 0, Into * 0.7) : FVector::ZeroVector);
-			Asked = Along.GetSafeNormal() * Asked.Size();
+			// Never faster than before, or a glance off a ledge could turn a climb into a shot backwards.
+			const double Before = Asked.Size2D();
+			Asked = (Along * 1.1).GetClampedToMaxSize(Asked.Size());
 			// Enough to get up a wall, not enough to be fired over the rooftops.
 			if (bWall) Asked.Z = FMath::Min(Asked.Z, 1400.0);
 			if (bWall && -Fore.Dot(Block.ImpactNormal) > 0.6)
 			{
 				// Facing the wall, keep climbing for as long as the line is held, so there is always a way over it.
 				Asked.Z = FMath::Max(Asked.Z, 1200.0);
+				// Still some way off, close in on it smoothly.
+				const FVector In = -Block.ImpactNormal.GetSafeNormal2D();
+				const double Gap = Block.Distance;
+				Asked += In * FMath::Min(Into, Gap * 6.0);
+				// Only up against the wall can it be told whether it ends here. Look straight at it, so a corner is not taken for the top.
+				const bool bClose = Gap < 150.0;
 				FHitResult Edge;
 				const FVector Over = Here + FVector(0, 0, 170);
-				const bool bTop = !GetWorld()->LineTraceSingleByObjectType(Edge, Over, Over + Fore * 260.0, Solid, Params);
-				if (bTop || Here.Z > Line.Pivot.Z - 260.0)
+				const bool bTop = bClose && !GetWorld()->SweepSingleByObjectType(Edge, Over, Over + In * (Gap + 260.0), FQuat::Identity, Solid, FCollisionShape::MakeSphere(45.f), Params);
+				if (bTop || (bClose && Here.Z > Line.Pivot.Z - 260.0))
 				{
 					// Over the edge of the roof, or as high as this hook goes: hop off, and catch the next one from up there.
 					LetGo(false);
-					Move->Velocity = Fore * (bTop ? 750.0 : 150.0) + FVector(0, 0, bTop ? 900.0 : 1250.0);
+					Move->Velocity = Fore * (bTop ? FMath::Clamp(Before, 750.0, 1800.0) : 150.0) + FVector(0, 0, bTop ? 900.0 : 1250.0);
 					SearchIn = bTop ? 0.45f : 0.12f;
 					return;
 				}
