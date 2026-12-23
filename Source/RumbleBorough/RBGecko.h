@@ -77,7 +77,7 @@ private:
 	void DrawTongue(float DeltaSeconds);
 
 	void Reveal();
-	void ShowSkin(bool bHidden);
+	void ShowSkin(bool bBlend);
 
 	UPROPERTY() TObjectPtr<UStaticMeshComponent> Cable;
 	UPROPERTY() TObjectPtr<UStaticMeshComponent> Tip;

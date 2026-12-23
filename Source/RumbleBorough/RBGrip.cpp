@@ -49,6 +49,9 @@ bool URBGrip::TakeNearest(FString* OutWhy)
 		AActor* Found = Overlap.GetActor();
 		const IRBLiftable* Item = Cast<IRBLiftable>(Found);
 		if (!Item || !Item->CanBeLifted()) continue;
+		// Friends are not for throwing, but civilians may need carrying.
+		const ARBCharacter* Person = Cast<ARBCharacter>(Found);
+		if (Person && Person->Team != ERBTeam::Civilian && !Who->IsFoe(Person)) continue;
 		if (!RB::CanLift(Who->Strength(), Item->LoadWeight())) { bTooHeavy = true; continue; }
 		const FVector To = Found->GetActorLocation() - Who->GetActorLocation();
 		// Prefer what is straight ahead over what is merely close.

@@ -486,8 +486,9 @@ void ARBBulk::Tick(float DeltaSeconds)
 {
 	Super::Tick(DeltaSeconds);
 	ChargeIn -= DeltaSeconds;
-	// Barely moves while gathering himself for a big leap.
-	if (Crouched >= 0.f) GetCharacterMovement()->MaxWalkSpeed = 220.f;
+	// Sinks down gathering himself for a big leap. A quick tap does not break his stride.
+	Coil = Crouched >= 0.f ? FMath::Min(1.f, Crouched / 0.25f) : -1.f;
+	if (Crouched > 0.12f) GetCharacterMovement()->MaxWalkSpeed = 0.f;
 	if (ChargeLeft > 0.f) Charge(DeltaSeconds);
 }
 
@@ -505,7 +506,12 @@ void ARBBulk::Charge(float DeltaSeconds)
 	if (NextHit <= 0.f)
 	{
 		NextHit = 0.12f;
-		RBCombat::Blast(GetWorld(), GetActorLocation() + Way * 120.0 + FVector(0, 0, 45), RB::ChargePower, 190.f, this, Way * 900.0);
+		RBCombat::Blast(GetWorld(), GetActorLocation() + Way * 120.0 + FVector(0, 0, 45), RB::ChargePower, 190.f, this, Way * 900.0, true, false);
+		if (ARBWorldFx* Fx = ARBWorldFx::Get(GetWorld()))
+		{
+			Fx->Dust(GetActorLocation() - FVector(0, 0, GetSimpleCollisionHalfHeight() - 15.0), 80.f);
+			Fx->AddShake(0.05f);
+		}
 	}
 	if (Blocked > 0.5f) { ChargeLeft = 0.f; return; }
 	SetActorRotation(FRotator(0, Way.Rotation().Yaw, 0));

@@ -218,6 +218,7 @@ RB::EMove ARBCharacter::ChooseMove() const
 	if (Talent && Talent->Clip() != EMove::Count) return Talent->Clip();
 	if (IsMirrorUp()) return EMove::Guard;
 	if (Guard.bUp) return bMoving ? EMove::Run : EMove::Block;
+	if (Coil >= 0.f) return EMove::Land;
 	if (bArmsUp) return bMoving ? EMove::Panic : EMove::Wave;
 	if (Move->IsFalling() || Move->IsFlying()) return AirTime < 0.42f ? EMove::Jump : EMove::Fall;
 	if (LandLeft > 0.f && !bMoving) return EMove::Land;
@@ -766,6 +767,8 @@ void ARBCharacter::Animate(float DeltaSeconds)
 
 	const bool bAirborne = GetCharacterMovement()->IsFalling();
 	AirTime = bAirborne || GetCharacterMovement()->IsFlying() ? AirTime + DeltaSeconds : 0.f;
+	// Held at the deepest part of a landing, which looks the same as getting ready to jump.
+	if (Moves && Coil >= 0.f) Moves->Restart(RB::EMove::Land, 0.084f * Coil);
 	if (Moves) Moves->Ask(ChooseMove(), StepSpeed() / BodySize, bOut || bHeld ? RB::EMove::Count : !Grip->IsEmpty() ? Grip->Arms() : Talent ? Talent->Arms() : Weapon ? Weapon->Arms() : Guard.bUp && Speed > 25.f * BodySize ? RB::EMove::Block : RB::EMove::Count);
 	const float Stride = FMath::Min(1.f, Speed / 300.f) * 45.f * FMath::Sin(WalkPhase);
 	LegL->SetRelativeRotation(FRotator(bAirborne ? 35.f : Stride, 0, 0));

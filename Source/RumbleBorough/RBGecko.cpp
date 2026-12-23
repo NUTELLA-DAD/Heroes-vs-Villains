@@ -762,12 +762,12 @@ void ARBGecko::PartnerMove()
 
 // ---------------------------------------------------------------- Blending in
 
-void ARBGecko::ShowSkin(bool bHidden)
+void ARBGecko::ShowSkin(bool bBlend)
 {
 	USkeletalMeshComponent* Skin = GetMesh();
-	if (bHidden == bSkinHidden || !Skin || !Skin->GetSkeletalMeshAsset()) return;
-	bSkinHidden = bHidden;
-	if (bHidden)
+	if (bBlend == bSkinHidden || !Skin || !Skin->GetSkeletalMeshAsset()) return;
+	bSkinHidden = bBlend;
+	if (bBlend)
 	{
 		Paint = Skin->GetMaterial(0);
 		static const bool bHasSkin = FPackageName::DoesPackageExist(HiddenSkin);
@@ -775,7 +775,7 @@ void ARBGecko::ShowSkin(bool bHidden)
 		Skin->SetMaterial(0, Clear ? Clear : RBArt::Smoke(FLinearColor(0.35f, 0.6f, 0.4f)));
 	}
 	else Skin->SetMaterial(0, Paint);
-	Skin->SetCastShadow(!bHidden);
+	Skin->SetCastShadow(!bBlend);
 }
 
 void ARBGecko::Reveal()
