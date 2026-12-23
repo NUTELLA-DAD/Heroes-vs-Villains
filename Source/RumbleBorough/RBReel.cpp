@@ -57,7 +57,7 @@ void ARBReel::Begin(int32 Next)
 	Taps = BestCombo = Hooks = 0;
 	TopSpeed = Crawled = Highest = 0.0;
 	bFlung = false;
-	Hidden = 0.0;
+	Hidden = LastRise = 0.0;
 	ARBPlayerController* PC = Cast<ARBPlayerController>(GetWorld()->GetFirstPlayerController());
 	ARBGameMode* Mode = GetWorld()->GetAuthGameMode<ARBGameMode>();
 	if (!PC || !Mode) return;
@@ -247,6 +247,11 @@ FRBInput ARBReel::CallStorm(float DeltaSeconds)
 	In.bHeavyPressed = At(5.f) || At(8.f);
 	In.bPrimaryPressed = In.bPrimary = At(9.5f) || At(9.75f) || At(10.f) || At(10.3f);
 	Highest = FMath::Max(Highest, Star->GetActorLocation().Z);
+	// So a move that did not happen, or a launch nobody asked for, can be explained.
+	if (In.bGrabPressed || In.bHeavyPressed || In.bSecondaryPressed) UE_LOG(LogRBReel, Display, TEXT("Asked at %.1f s: %s"), Clock, *Star->Condition());
+	const double Rising = Star->GetVelocity().Z;
+	if (Rising - LastRise > 1200.0) UE_LOG(LogRBReel, Display, TEXT("Thrown up at %.0f cm/s at %.1f s: %s"), Rising, Clock, *Star->Condition());
+	LastRise = Rising;
 	if (At(13.f)) UE_LOG(LogRBReel, Display, TEXT("Lightning Man: %d shots that jumped %d times, %d bolts called down, highest %.0f cm"), Man->GetShots(), Man->GetArcs(), Man->GetBolts(), Highest);
 	return In;
 }

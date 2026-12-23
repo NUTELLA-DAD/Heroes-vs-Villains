@@ -15,14 +15,20 @@ namespace RB
 		// Seconds into the swing when it happens, and when the swing is over. These match the Mallet and Upswing clips.
 		static constexpr float ShootAt = 0.12f, ShootEnd = 0.46f, LeapAt = 0.18f, LeapEnd = 0.58f;
 		static constexpr float ShootRest = 0.55f, TossRest = 4.f; // from one to the next
+		static constexpr float Remember = 0.3f; // how long an asked for swing waits until he is able; longer than a small knock stuns
 
 		EAct Act = EAct::None;
 		float Clock = 0.f;
 		float ShootIn = 0.f, TossIn = 0.f;
+		EAct Wanted = EAct::None;
+		float WantedFor = 0.f;
 
 		static float When(EAct A) { return A == EAct::Shoot ? ShootAt : LeapAt; }
 		static float End(EAct A) { return A == EAct::Shoot ? ShootEnd : LeapEnd; }
 		bool IsBusy() const { return Act != EAct::None; }
+		// Too far into a swing for a small knock to stop it: until it arrives, and all the way for one that lifts him off the ground.
+		bool IsSet() const { return IsBusy() && (Act == EAct::Leap || Clock < When(Act)); }
+		void Ask(EAct A) { Wanted = A; WantedFor = Remember; }
 		bool Begin(EAct A)
 		{
 			// A shot may follow the last one early, but nothing cuts into a swing that has not arrived yet.
@@ -30,6 +36,7 @@ namespace RB
 			if ((A == EAct::Shoot && ShootIn > 0.f) || (A == EAct::Toss && TossIn > 0.f)) return false;
 			if (A == EAct::Shoot) ShootIn = ShootRest;
 			if (A == EAct::Toss) TossIn = TossRest;
+			if (Wanted == A) Wanted = EAct::None;
 			Act = A;
 			Clock = 0.f;
 			return true;
@@ -40,6 +47,7 @@ namespace RB
 		{
 			ShootIn = std::max(0.f, ShootIn - Dt);
 			TossIn = std::max(0.f, TossIn - Dt);
+			if ((WantedFor -= Dt) <= 0.f) Wanted = EAct::None;
 			if (!IsBusy()) return EAct::None;
 			const float Before = Clock;
 			const EAct Now = Act;

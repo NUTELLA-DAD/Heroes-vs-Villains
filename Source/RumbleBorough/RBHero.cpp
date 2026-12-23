@@ -230,7 +230,7 @@ void ARBHero::Drive(const FRBInput& Input, float DeltaSeconds)
 		JumpWith(Input, DeltaSeconds);
 		if (Input.bHelp) HelpNearby(DeltaSeconds);
 	}
-	else if (!IsHeld() && Grip->IsEmpty() && !Talent && PunchPressed(Input)) Press(false, AimDirection()); // thrown as soon as they are able
+	else if (!IsHeld() && Grip->IsEmpty() && (Input.bHeavyPressed || (!Talent && PunchPressed(Input)))) Press(Input.bHeavyPressed, AimDirection()); // thrown as soon as they are able
 	Travel(Input);
 	if (Input.bLiftPressed && !IsHeld())
 	{

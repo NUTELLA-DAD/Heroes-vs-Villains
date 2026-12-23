@@ -37,6 +37,23 @@ int main()
 	M.Step(1.f);
 	Check(M.Begin(EAct::Shoot), "and shoot again after that");
 
+	FMallet Late;
+	Late.Ask(EAct::Leap);
+	for (int I = 0; I < 10; ++I) Late.Step(1 / 60.f);
+	Check(Late.Wanted == EAct::Leap, "a swing asked for while stunned waits out a small knock");
+	Check(Late.Begin(EAct::Leap) && Late.Wanted == EAct::None, "and is only thrown once");
+	Check(Late.IsSet(), "a small knock does not stop a swing on its way");
+	Late.Step(0.3f);
+	Check(Late.IsSet(), "nor the leap once he is off the ground");
+	Late.Step(1.f);
+	Check(!Late.IsSet(), "and he can be knocked about again afterwards");
+	Late.Begin(EAct::Shoot);
+	Late.Step(FMallet::ShootAt + 0.01f);
+	Check(Late.IsBusy() && !Late.IsSet(), "or once a shot has left");
+	Late.Ask(EAct::Leap);
+	Late.Step(1.f);
+	Check(Late.Wanted == EAct::None, "and an old wish is forgotten");
+
 	const float Gravity = 1960.f, Jump = 1000.f * 1000.f / (2 * Gravity), Leap = MalletLeap * MalletLeap / (2 * Gravity);
 	Check(Leap > 3.5f * Jump, "the mallet throws him far higher than a jump");
 	Check(MalletLeap < LeapLow, "but Bulk still leaps highest");
