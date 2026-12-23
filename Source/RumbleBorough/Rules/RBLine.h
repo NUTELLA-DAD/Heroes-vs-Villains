@@ -74,6 +74,22 @@ namespace RB
 			V.Z = std::max(V.Z, 0.0) + (bJump ? 620.0 : 330.0);
 			return V;
 		}
+
+		// Keeps a throw from rising more than Rise, so it does not end up above everything there is to hook. The speed taken off goes forwards.
+		static FVec3 Level(FVec3 V, double Rise, double Fall)
+		{
+			const double Most = std::sqrt(2.0 * std::max(1.0, Fall) * std::max(0.0, Rise));
+			if (V.Z <= Most) return V;
+			const double Flat = std::sqrt(V.X * V.X + V.Y * V.Y);
+			if (Flat > 1.0)
+			{
+				const double Faster = std::max(Flat, std::min(Flat + (V.Z - Most) * 0.5, 2600.0));
+				V.X *= Faster / Flat;
+				V.Y *= Faster / Flat;
+			}
+			V.Z = Most;
+			return V;
+		}
 	};
 
 	// How good a spot is to swing from, for someone at the origin heading along Ahead (flat, unit length). Higher is better; below 0 is no use.

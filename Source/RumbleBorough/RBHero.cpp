@@ -557,7 +557,9 @@ void ARBLatch::LetGo(bool bJump)
 	Move->GravityScale = Usual->GetCharacterMovement()->GravityScale;
 	Move->AirControl = Usual->GetCharacterMovement()->AirControl;
 	if (IsHeld()) return;
-	const RB::FVec3 V = Line.Release(bJump);
+	// No higher than a little above the hook, where the next one can still be found.
+	const double Rise = FMath::Max(bJump ? 450.0 : 250.0, Hook.Z - GetActorLocation().Z + (bJump ? 500.0 : 250.0));
+	const RB::FVec3 V = RB::FLine::Level(Line.Release(bJump), Rise, FMath::Abs(Move->GetGravityZ()));
 	Move->Velocity = FVector(V.X, V.Y, V.Z);
 }
 
@@ -570,6 +572,8 @@ void ARBLatch::Swing(const FRBInput& Input, float DeltaSeconds)
 	if (bHooked && (!Input.bSecondary || Input.bJumpPressed || !CanAct())) { LetGo(Input.bJumpPressed); SearchIn = Input.bJumpPressed ? 0.25f : 0.f; }
 	if (!bHooked)
 	{
+		// Above the rooftops there is nothing to catch, so holding on drops them back between the buildings sooner.
+		if (Input.bSecondary && CanAct() && Move->IsFalling() && Move->Velocity.Z < 0.0 && Move->Velocity.Z > -2200.0) Move->Velocity.Z -= 1400.0 * DeltaSeconds;
 		// Held down, it keeps looking, so the next building is caught the moment it comes into reach.
 		if (!Input.bSecondary || SearchIn > 0.f || !CanAct()) return;
 		FVector At;

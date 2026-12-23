@@ -322,7 +322,7 @@ bool ARBCharacter::Struck(const RB::FStrike& S, float Amount, const FVector& Lau
 		// The player only loses a combo to a heavy blow.
 		const bool bCarryOn = IsPlayerControlled() && !S.bHeavy && Combo.IsBusy();
 		if (!bCarryOn) StunTime = FMath::Max(StunTime, IsPlayerControlled() ? 0.16f : S.bHeavy ? 0.5f : 0.34f);
-		if ((S.bHeavy || bAir) && !bOut) KnockDown();
+		if ((S.bHeavy || (bAir && !bCarryOn)) && !bOut) KnockDown();
 	}
 	if (ARBWorldFx* Fx = ARBWorldFx::Get(GetWorld()))
 	{

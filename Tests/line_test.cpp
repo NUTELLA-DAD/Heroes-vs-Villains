@@ -34,6 +34,10 @@ int main()
 	const FVec3 V = L.Release(false);
 	Check(V.X > 1500 && V.Z >= 330, "letting go keeps the speed and adds a hop");
 	Check(L.Release(true).Z > V.Z, "jumping off goes higher");
+	const FVec3 Up = FLine::Level({ 900, 0, 3000 }, 400, 2000);
+	Check(std::fabs(Up.Z * Up.Z / 4000 - 400) < 1 && Up.X > 900 && Up.X <= 2600, "a throw straight up is capped, and part of it goes forwards");
+	const FVec3 Low = FLine::Level({ 3000, 0, 500 }, 400, 2000);
+	Check(Low.X == 3000 && Low.Z == 500, "a low throw is left alone");
 	const FVec3 F{ 1, 0, 0 };
 	Check(HookScore({ 1100, 300, 1300 }, F, F) > HookScore({ 200, 0, 2600 }, F, F), "ahead and above beats straight up");
 	Check(HookScore({ 1000, 0, 100 }, F, F) < 0 && HookScore({ -900, 0, 1200 }, F, F) < 0, "too low or behind is no use");
