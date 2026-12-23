@@ -21,7 +21,7 @@ struct FRBInput
 	bool bDown = false;
 	bool bHelp = false;
 	bool bPartnerPressed = false;
-	bool bCommandPressed = false;
+	bool bCommand = false, bCommandPressed = false;
 	bool bLiftPressed = false;
 	bool bHeavyPressed = false;
 	bool bGuard = false, bGuardPressed = false;

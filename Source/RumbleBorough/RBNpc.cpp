@@ -13,6 +13,7 @@
 #include "RBWeapon.h"
 #include "RBWorldFx.h"
 #include "Rules/RBCityPlan.h"
+#include "Rules/RBSquad.h"
 
 ARBNpc* ARBNpc::Spawn(UWorld* World, ERBTeam InTeam, const FVector& At, bool bAlien, bool bInGunSeat)
 {
@@ -470,12 +471,97 @@ void ARBNpc::SetSafe()
 	}
 }
 
-void ARBNpc::GiveOrder(ERBOrder InOrder, const FVector& At, ARBCharacter* Suspect)
+void ARBNpc::GiveOrder(ERBOrder InOrder, const FVector& At, ARBCharacter* Who, int32 InPlace)
 {
 	Order = InOrder;
 	Post = Destination = At;
-	Quarry = Suspect;
+	Quarry = Who;
+	SquadPlace = InPlace;
+	HoldLeft = RB::HoldLasts;
+	// Drop whatever they were busy with.
+	Target = nullptr;
+	LookIn = 0.f;
+	bMyTurn = false;
 	if (ARBWorldFx* Fx = ARBWorldFx::Get(GetWorld())) Fx->Popup(TEXT("ON IT!"), GetActorLocation() + FVector(0, 0, 130), FLinearColor(0.5f, 0.75f, 1.f));
+}
+
+// Whoever is still standing nearest to the place they were sent to.
+ARBCharacter* ARBNpc::NextSuspect() const
+{
+	ARBCharacter* Best = nullptr;
+	double BestAway = RB::AttackArea;
+	for (TActorIterator<ARBCharacter> It(GetWorld()); It; ++It)
+	{
+		if (It->IsOut() || It->IsHeld() || !IsFoe(*It)) continue;
+		const double Away = FVector::Dist(It->GetActorLocation(), Post);
+		if (Away < BestAway) { BestAway = Away; Best = *It; }
+	}
+	return Best;
+}
+
+bool ARBNpc::FollowOrder(float DeltaSeconds)
+{
+	const FVector Here = GetActorLocation();
+	switch (Order)
+	{
+	case ERBOrder::Attack:
+		if (!Quarry.IsValid() || Quarry->IsOut()) Quarry = NextSuspect();
+		if (Quarry.IsValid()) { Target = Quarry; WeaponFight(Quarry.Get(), DeltaSeconds); return true; }
+		if (FVector::Dist2D(Post, Here) > 400.0) { Steer(Post, 500.f, DeltaSeconds); return true; }
+		// The place is clear. Keep it that way for a while.
+		Order = ERBOrder::HoldHere;
+		HoldLeft = RB::HoldAfterAttack;
+		return true;
+
+	case ERBOrder::HoldHere:
+	{
+		HoldLeft -= DeltaSeconds;
+		if (HoldLeft <= 0.f) return false;
+		const double FromPost = FVector::Dist2D(Post, Here);
+		if (!RB::TooFarFromPost(FromPost))
+		{
+			ARBCharacter* Foe = PickFoe(static_cast<float>(RB::HoldSight));
+			// Fists only go for those who come to them; a gun covers the rest.
+			const bool bGun = Weapon && Weapon->IsGun();
+			if (Foe && (bGun || FVector::Dist2D(Foe->GetActorLocation(), Post) < RB::HoldLeash)) { WeaponFight(Foe, DeltaSeconds); return true; }
+		}
+		HoldGuard(false);
+		if (Weapon) Weapon->SetAiming(false);
+		if (FromPost > 120.0) Steer(Post, 480.f, DeltaSeconds);
+		return true;
+	}
+
+	case ERBOrder::Follow:
+	{
+		const ARBCharacter* Leader = Quarry.Get();
+		if (!Leader) return false;
+		const RB::FSpot Behind = RB::FollowSpot(SquadPlace);
+		const FVector Spot = Leader->GetActorLocation() + FRotator(0, Leader->GetActorRotation().Yaw, 0).RotateVector(FVector(Behind.X, Behind.Y, 0));
+		const double Away = FVector::Dist2D(Spot, Here);
+		if (Away < 1300.0) { if (ARBCharacter* Foe = PickFoe(900.f)) { WeaponFight(Foe, DeltaSeconds); return true; } }
+		HoldGuard(false);
+		if (Weapon) Weapon->SetAiming(false);
+		if (Away > 110.0) Steer(Spot, Away > 500.0 ? 720.f : 520.f, DeltaSeconds);
+		return true;
+	}
+
+	case ERBOrder::Evacuate:
+	{
+		ARBNpc* Nearest = nullptr;
+		double Best = FMath::Square(2500.0);
+		for (TActorIterator<ARBNpc> It(GetWorld()); It; ++It)
+		{
+			const double Distance = FVector::DistSquared(It->GetActorLocation(), Here);
+			if (It->IsTrapped() && FMath::Abs(It->GetActorLocation().Z - Here.Z) < 200.0 && Distance < Best) { Best = Distance; Nearest = *It; }
+		}
+		if (!Nearest) return false;
+		if (Best < FMath::Square(180.0)) Nearest->SetSafe();
+		else Steer(Nearest->GetActorLocation(), 460.f, DeltaSeconds);
+		return true;
+	}
+
+	default: return false;
+	}
 }
 
 void ARBNpc::OnKnockedOut(AActor* Source)
@@ -538,37 +624,10 @@ void ARBNpc::Tick(float DeltaSeconds)
 	}
 
 	// Police
-	if (Order == ERBOrder::Arrest)
-	{
-		if (Quarry.IsValid() && !Quarry->IsOut()) { Target = Quarry; WeaponFight(Quarry.Get(), DeltaSeconds); return; }
-		Order = ERBOrder::HoldHere;
-		Post = GetActorLocation();
-	}
-	if (Order == ERBOrder::Evacuate)
-	{
-		ARBNpc* Nearest = nullptr;
-		double Best = FMath::Square(2500.0);
-		for (TActorIterator<ARBNpc> It(GetWorld()); It; ++It)
-		{
-			const double Distance = FVector::DistSquared(It->GetActorLocation(), GetActorLocation());
-			if (It->IsTrapped() && FMath::Abs(It->GetActorLocation().Z - GetActorLocation().Z) < 200.0 && Distance < Best) { Best = Distance; Nearest = *It; }
-		}
-		if (Nearest)
-		{
-			if (Best < FMath::Square(180.0)) Nearest->SetSafe();
-			else Steer(Nearest->GetActorLocation(), 460.f, DeltaSeconds);
-			return;
-		}
-	}
-	if (ARBCharacter* Foe = PickFoe(Order == ERBOrder::HoldHere ? 800.f : 1500.f)) { WeaponFight(Foe, DeltaSeconds); return; }
+	if (FollowOrder(DeltaSeconds)) return;
+	Order = ERBOrder::Patrol;
+	if (ARBCharacter* Foe = PickFoe(1500.f)) { WeaponFight(Foe, DeltaSeconds); return; }
 	HoldGuard(false);
 	if (Weapon) Weapon->SetAiming(false);
-	if (Order == ERBOrder::HoldHere)
-	{
-		if (FVector::Dist2D(Post, GetActorLocation()) > 200.0) Steer(Post, 460.f, DeltaSeconds);
-	}
-	else
-	{
-		Wander(190.f, DeltaSeconds);
-	}
+	Wander(190.f, DeltaSeconds);
 }

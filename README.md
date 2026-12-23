@@ -13,8 +13,8 @@ A destructible toon-city hero brawler for Unreal Engine 5.9. The heroes, villain
 |---|---|---|
 | Quarry | Heavy. Slam grows by 100% for every story fallen | Latch hands over her line; hold E to spin it, release to launch |
 | Latch | Cable runner. Swings, hooks people and cars | Quarry spins her; Space lets go |
-| Hero1 | Strong leader. Lifts cars and buses, tall shield blocks hits and bounces beams, R orders police | Kite fires into the shield; aim the bounce |
-| Kite | Flyer. Solar beam | Hero1 raises the shield; each bounce adds 35% power |
+| Captain Eagle (`Hero1`) | Leader and fair fighter. His star shield blocks hits, bounces beams and can be thrown or dived with; he directs the police | Kite fires into the shield; aim the bounce |
+| Kite | Flyer. Solar beam | Captain Eagle raises the shield; each bounce adds 35% power |
 | Squall | Weather-caster. Lightning runs along Latch's cable; updrafts lift anyone | Quarry is lifted six stories up and slams where you aim |
 | Knox | Portal wizard. Blue and orange portals on any surface; hold E for a portal shield | Quarry falls through a portal and out of the sky where you aim |
 | Magnet | Pulls in metal, holds it as a shield, fires it | None yet |
@@ -22,6 +22,20 @@ A destructible toon-city hero brawler for Unreal Engine 5.9. The heroes, villain
 | Size | Giant or tiny | None yet |
 
 Controls for the current hero are on screen; H hides them. Press C (or click the right stick) to lift what is in front of you, and C again to set it down. While carrying, the left button throws, or swings a street light or sign like a bat, and the right button always throws. Hold F to help people or brace the bus. A gamepad works too.
+
+## Leading the police
+Captain Eagle gives the six nearest officers their orders with R (Y on a gamepad).
+
+| Do this | What the officers do |
+|---|---|
+| Tap R at a villain, or at a spot with villains around it | Attack. They share the villains out, clear the area, then guard it for 20 seconds |
+| Tap R at quiet ground | Hold that point for a minute, marked with a flag. They fight whoever comes near, but are not lured away |
+| Tap R at a civilian, with trapped people nearby | Get trapped people out |
+| Hold R | Rally: they fall in behind him. Every 18 seconds the cry also gives officers and heroes nearby some health and 35% harder hits for 10 seconds |
+
+On the ground, E throws the star shield. It spins off to whoever is nearest the crosshair, bounces between up to five villains, chips walls and cars, and flies back to him. He cannot block with it until it is back.
+
+In the air, E is an eagle dive: he comes down shield first where you aim. When you play someone else, he sends officers without orders after nearby villains by himself. The numbers are in `Rules/RBSquad.h`.
 
 ## Fighting
 | Do this | Button |
@@ -38,7 +52,7 @@ Blocks only cover the front, and enough heavy blows break one. Enemies use the s
 Blows that land burst into a comic book bubble. Light punches say POP, BIFF or SMACK, heavy ones KLAM or WHAM, and a knockout or a slam gets the biggest. Yours are yellow, blue and red; purple ones with green letters are hits on you or by villains. Words, colors, sizes and how long they stay are in `Source/RumbleBorough/Rules/RBBubble.h`. No import is needed.
 
 ## Watching it play itself
-`UnrealEditor.exe RumbleBorough.uproject -game -Reel` plays a combo, a block, a gang fight and a run of swings, writes the results to the log, and closes. `-Showcase` knocks buildings down instead.
+`UnrealEditor.exe RumbleBorough.uproject -game -Reel` plays a combo, a block, a gang fight, a run of swings and the police following orders, writes the results to the log, and closes. Add `-ReelScene=4` to play only the fifth scene. `-Showcase` knocks buildings down instead.
 
 ## Camera
 The mouse or right stick turns the view, and the wheel sets how far back it sits. Press minus or plus to change the turning speed, and I to invert up and down; the game remembers all three. Only walls and ceilings bring the camera closer, and people and cars never do.
@@ -47,14 +61,14 @@ The mouse or right stick turns the view, and the wheel sets how far back it sits
 With the editor closed, run each script the same way as the toon materials in step 3:
 - `Tools/import_debris.py`: the jagged pieces that broken buildings fall into, and the craters and chunks of broken road. Without them, blocks fall as plain cubes and the road stays whole.
 - `Tools/import_bodies.py`: the four plain bodies and their moves. Without them, characters are simple shapes in the same colors.
-- `Tools/import_designs.py`: finished character designs with their own moves. Without it, thugs, aliens, civilians and police wear plain bodies.
+- `Tools/import_designs.py`: finished character designs with their own moves. Without it, thugs, aliens, civilians, police and Captain Eagle wear plain bodies.
 
 ## Characters
 Everyone wears a plain body, colored by role. Only heroes and villains use the oversize one.
 
 | Role | Color | Bodies |
 |---|---|---|
-| Heroes | Blue | Quarry oversize, Latch small, Hero1 medium, Kite, Squall, Knox and Ice slim, Magnet and Size medium |
+| Heroes | Blue, until a design is imported | Quarry oversize, Latch small, Captain Eagle in his own design or the medium body, Kite, Squall, Knox and Ice slim, Magnet and Size medium |
 | Villains | Red | The Landlord, oversize and as tall as a five-story building. Gang leaders with powers, oversize or medium |
 | Civilians | White, until the civilian design is imported | The finished civilian in seven shirt colors, or small, medium and slim bodies |
 | Police | Green, until the officer design is imported | The finished officer, or the medium body |
@@ -68,8 +82,8 @@ Every character has a power rating from 1 to 5 stars. Civilians have none.
 | 0 | Civilians | Nothing |
 | 1 | Police, thugs | People, trash cans |
 | 2 | Latch | Also planters and street signs |
-| 3 | Kite, Magnet, Ice, new gang leaders | Also cars, vans, street lights, traffic lights, trees and oversize characters |
-| 4 | Hero1, Quarry, Squall, Knox, Size, later gang leaders | Also buses |
+| 3 | Captain Eagle, Kite, Magnet, Ice, new gang leaders | Also cars, vans, street lights, traffic lights, trees and oversize characters |
+| 4 | Quarry, Squall, Knox, Size, later gang leaders | Also buses |
 | 5 | The Landlord | Everything above, and hits hardest |
 
 Stars also set health, punches and all damage to people and buildings. The numbers are in `Source/RumbleBorough/Rules/RBStars.h`. To move someone, add this to `Config/DefaultGame.ini`:
@@ -154,6 +168,8 @@ Street gang, getaway trucks, runaway bus, bank robbery, rooftop rescue, then the
 - `Rules/RBBubble.h`: the comic hit bubbles. Tests: `Tests/bubble_test.cpp`. The letters in `RBInkLetters.h` come from the font Bangers through `Tools/bake_lettering.py`; its licence is in `Art/Lettering/OFL.txt`.
 - `Rules/RBLine.h`: the grapple swing. Tests: `Tests/line_test.cpp`.
 - `Rules/RBMind.h`: how crowds take turns and pick targets. Tests: `Tests/mind_test.cpp`.
+- `Rules/RBSquad.h`: what the police do when Captain Eagle points somewhere. Tests: `Tests/squad_test.cpp`.
+- `Rules/RBShield.h`: how the thrown shield flies. Tests: `Tests/shield_test.cpp`.
 - `Rules/RBView.h`: camera speed, limits and distance. Tests: `Tests/view_test.cpp`.
 - `Rules/RBPowers.h`: the numbers behind magnet, ice and size. Tests: `Tests/powers_test.cpp`. `RBPower` holds the powers and `RBIce` the ramps and walls.
 - `Rules/RBRooms.h`: where doors, stairs and furniture go.

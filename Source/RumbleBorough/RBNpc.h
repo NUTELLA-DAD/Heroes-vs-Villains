@@ -6,7 +6,7 @@
 #include "RBNpc.generated.h"
 
 UENUM()
-enum class ERBOrder : uint8 { Patrol, HoldHere, Arrest, Evacuate };
+enum class ERBOrder : uint8 { Patrol, HoldHere, Attack, Evacuate, Follow };
 
 // Civilians, police and thugs. They steer themselves; no navigation mesh is needed, so they cope with rubble.
 UCLASS()
@@ -30,7 +30,9 @@ public:
 	bool IsSafe() const { return bSafe; }
 
 	// Police
-	void GiveOrder(ERBOrder InOrder, const FVector& At, ARBCharacter* Suspect);
+	// Who is the suspect to go for first, or the leader to follow. InPlace is this officer's place in the squad.
+	void GiveOrder(ERBOrder InOrder, const FVector& At, ARBCharacter* Who, int32 InPlace = 0);
+	ERBOrder GetOrder() const { return Order; }
 
 	bool bRobber = false;
 	// A henchman from further away than most, with a ray gun.
@@ -64,7 +66,13 @@ private:
 	void PowerFight(ARBCharacter* Foe, float DeltaSeconds);
 	void Wander(float Speed, float DeltaSeconds);
 
+	// Carries out the leader's order. Returns false when there is nothing left to do for it.
+	bool FollowOrder(float DeltaSeconds);
+	ARBCharacter* NextSuspect() const;
+
 	ERBOrder Order = ERBOrder::Patrol;
+	int32 SquadPlace = 0;
+	float HoldLeft = 0.f;
 	FVector Post = FVector::ZeroVector;
 	// Somewhere further along the same sidewalk, or round the corner.
 	FVector Stroll() const;

@@ -2,11 +2,13 @@
 #include "Camera/CameraComponent.h"
 #include "Components/CapsuleComponent.h"
 #include "Components/StaticMeshComponent.h"
+#include "Engine/StaticMesh.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
 #include "GameFramework/CharacterMovementComponent.h"
 #include "GameFramework/PlayerController.h"
 #include "GameFramework/SpringArmComponent.h"
+#include "Misc/PackageName.h"
 #include "RBArt.h"
 #include "RBBuilding.h"
 #include "RBCombat.h"
@@ -20,6 +22,7 @@
 #include "RBVehicle.h"
 #include "RBWorldFx.h"
 #include "Rules/RBRules.h"
+#include "Rules/RBSquad.h"
 #include "Rules/RBStars.h"
 #include "Rules/RBView.h"
 
@@ -63,7 +66,7 @@ bool ARBHero::IsPlayed() const { return Cast<APlayerController>(GetController())
 
 FVector ARBHero::AimDirection() const { return IsPlayed() ? GetControlRotation().Vector() : GetActorForwardVector(); }
 
-FVector ARBHero::AimPoint(float Range, FHitResult* OutHit) const
+FVector ARBHero::AimPoint(float Range, FHitResult* OutHit, bool bPeople) const
 {
 	FHitResult Hit;
 	FCollisionQueryParams Params;
@@ -71,7 +74,7 @@ FVector ARBHero::AimPoint(float Range, FHitResult* OutHit) const
 	FCollisionObjectQueryParams Objects;
 	Objects.AddObjectTypesToQuery(ECC_WorldStatic);
 	Objects.AddObjectTypesToQuery(ECC_WorldDynamic);
-	Objects.AddObjectTypesToQuery(ECC_Pawn);
+	if (bPeople) Objects.AddObjectTypesToQuery(ECC_Pawn);
 	Objects.AddObjectTypesToQuery(ECC_PhysicsBody);
 	const FVector Dir = AimDirection();
 	// Start level with the hero so nothing between the camera and the hero is picked.
@@ -79,6 +82,27 @@ FVector ARBHero::AimPoint(float Range, FHitResult* OutHit) const
 	const bool bHit = GetWorld()->SweepSingleByObjectType(Hit, Eye, Eye + Dir * Range, FQuat::Identity, Objects, FCollisionShape::MakeSphere(25.f), Params);
 	if (OutHit) *OutHit = Hit;
 	return bHit ? FVector(Hit.ImpactPoint) : Eye + Dir * Range;
+}
+
+ARBCharacter* ARBHero::AtCrosshair(float Range, double Cone, double Slack, TFunctionRef<bool(const ARBCharacter*)> Fits) const
+{
+	const FVector Eye = IsPlayed() ? Camera->GetComponentLocation() : GetActorLocation(), Way = AimDirection();
+	ARBCharacter* Best = nullptr;
+	double Straightest = 0.0;
+	for (TActorIterator<ARBCharacter> It(GetWorld()); It; ++It)
+	{
+		if (*It == this || It->IsOut() || !Fits(*It) || FVector::Dist(It->GetActorLocation(), GetActorLocation()) > Range) continue;
+		const FVector At = It->GetActorLocation();
+		const double Straight = (At - Eye).GetSafeNormal().Dot(Way);
+		// Not those between the camera and him.
+		if ((At - GetActorLocation()).Dot(Way) < 0.0) continue;
+		if (Straight <= Straightest || (Straight < Cone && FMath::PointDistToLine(At, Way, Eye) > Slack)) continue;
+		FHitResult Wall;
+		if (GetWorld()->LineTraceSingleByObjectType(Wall, Eye, At + FVector(0, 0, 40), FCollisionObjectQueryParams(ECC_WorldStatic), FCollisionQueryParams())) continue;
+		Straightest = Straight;
+		Best = *It;
+	}
+	return Best;
 }
 
 void ARBHero::FaceAim() { SetActorRotation(FRotator(0, AimDirection().Rotation().Yaw, 0)); }
@@ -314,6 +338,19 @@ void ARBHero::Follow(float DeltaSeconds)
 	Camera->SetFieldOfView(85.f + 13.f * ZoomOut);
 }
 
+void ARBHero::Recover()
+{
+	bOut = false;
+	Health = MaxHealth;
+	Grip->Drop();
+}
+
+FString ARBHero::Condition() const
+{
+	return FString::Printf(TEXT("health %.0f, knocked out %s (back in %.1f s), held %s, hands %s, stunned for %.1f s"), Health, IsOut() ? TEXT("yes") : TEXT("no"), IsOut() ? ReviveIn : 0.f,
+		IsHeld() ? TEXT("yes") : TEXT("no"), Grip->IsEmpty() ? TEXT("empty") : TEXT("full"), StunTime);
+}
+
 void ARBHero::Tick(float DeltaSeconds)
 {
 	Super::Tick(DeltaSeconds);
@@ -330,7 +367,7 @@ void ARBHero::Tick(float DeltaSeconds)
 	if (IsOut())
 	{
 		ReviveIn -= DeltaSeconds;
-		if (ReviveIn <= 0.f) { bOut = false; Health = MaxHealth; Say(TEXT("Back in it!")); }
+		if (ReviveIn <= 0.f) { Recover(); Say(TEXT("Back in it!")); }
 		return;
 	}
 	Health = FMath::Min(MaxHealth, Health + 3.f * DeltaSeconds);
@@ -762,15 +799,15 @@ void ARBLatch::PartnerMove()
 	Say(TEXT("Quarry: hang on! (Space to let go)"));
 }
 
-// ---------------------------------------------------------------- Hero1
+// ---------------------------------------------------------------- Captain Eagle (Hero1)
 
 ARBHero1::ARBHero1()
 {
-	Stars = 4;
+	Stars = 3;
 	BodyType = ERBBody::Medium;
-	Title = TEXT("HERO1");
-	Blurb = TEXT("Strong, steady, and behind a very big shield");
-	Controls = TEXT("LMB combo | hold RMB to raise the shield and aim the bounce | E throw shield | C lift cars | R order police where you aim | Q call Kite's beam");
+	Title = TEXT("CAPTAIN EAGLE");
+	Blurb = TEXT("Point, and the police attack or hold. Hold R to rally them");
+	Controls = TEXT("LMB combo | hold RMB to raise the shield | E throw it and it bounces between villains, or dive with it in the air | R send police where you aim | hold R to rally them to you | Q call Kite's beam");
 	MassRatio = 1.3f;
 	Look.Suit = FLinearColor(0.42f, 0.14f, 0.45f);
 	Look.Accent = FLinearColor(0.95f, 0.78f, 0.5f);
@@ -782,8 +819,21 @@ void ARBHero1::BuildBody()
 {
 	using namespace RBArt;
 	Super::BuildBody();
-	// A tall blue shield, on his back until it is needed. It hangs from the capsule so it shows on any body.
+	// A shield, on his back until it is needed. It hangs from the capsule so it shows on any body.
 	Mirror = Pivot(this, GetCapsuleComponent(), FVector::ZeroVector);
+	const TCHAR* Finished = TEXT("/Game/Custom/Hero1_Shield");
+	if (UStaticMesh* Star = FPackageName::DoesPackageExist(Finished) ? LoadObject<UStaticMesh>(nullptr, *(FString(Finished) + TEXT(".Hero1_Shield"))) : nullptr)
+	{
+		// The finished one is a star, and faces Unreal's +Y like the designs do.
+		UStaticMeshComponent* Made = NewObject<UStaticMeshComponent>(this);
+		Made->SetupAttachment(Mirror);
+		Made->SetStaticMesh(Star);
+		Made->SetCollisionProfileName(TEXT("NoCollision"));
+		Made->SetRelativeRotation(FRotator(0, -90, 0));
+		Made->RegisterComponent();
+		OnBack = 32.f;
+		return;
+	}
 	Part(this, Mirror, EShape::Cube, FVector(0, 0, 0), FVector(8, 92, 122), FLinearColor(0.02f, 0.07f, 0.4f));
 	Part(this, Mirror, EShape::Cube, FVector(3, 0, 0), FVector(8, 78, 108), FLinearColor(0.75f, 0.9f, 1.f));
 	Part(this, Mirror, EShape::Cube, FVector(6, 0, 0), FVector(6, 24, 108), FLinearColor(0.02f, 0.13f, 0.72f));
@@ -811,74 +861,289 @@ void ARBHero1::Tick(float DeltaSeconds)
 {
 	Super::Tick(DeltaSeconds);
 	if (!Mirror) return;
-	// Swings round his left side between back and front.
-	Raised = FMath::FInterpTo(Raised, IsMirrorUp() ? 1.f : 0.f, DeltaSeconds, 16.f);
-	const FRotator Around(0, -180.0 * (1.0 - Raised), 0);
-	Mirror->SetRelativeLocation(Around.Vector() * (46.0 + 18.0 * Raised) + FVector(0, 0, 6));
-	Mirror->SetRelativeRotation(Around);
-	Mirror->SetVisibility(ThrowIn <= 0.f, true);
+	if (Flight.bOut) FlyMirror(DeltaSeconds);
+	else
+	{
+		// Swings round his left side between back and front.
+		Raised = FMath::FInterpTo(Raised, IsMirrorUp() ? 1.f : 0.f, DeltaSeconds, 16.f);
+		const FRotator Around(0, -180.0 * (1.0 - Raised), 0);
+		Mirror->SetRelativeLocation(Around.Vector() * FMath::Lerp(static_cast<double>(OnBack), 64.0, static_cast<double>(Raised)) + FVector(0, 0, 6));
+		Mirror->SetRelativeRotation(Around);
+	}
+	if (bDiving && !GetCharacterMovement()->IsFalling()) bDiving = false;
+	if (Flag)
+	{
+		FlagLeft -= DeltaSeconds;
+		if (FlagLeft <= 0.f) { RBArt::Discard(Flag); Flag = nullptr; }
+	}
 }
 
 void ARBHero1::UsePowers(const FRBInput& Input, float DeltaSeconds)
 {
-	ThrowIn -= DeltaSeconds;
 	AssistLeft -= DeltaSeconds;
-	bMirror = Input.bSecondary || IsGuarding();
+	bMirror = !Flight.bOut && (Input.bSecondary || IsGuarding());
 	if (bMirror) { FaceAim(); GetCharacterMovement()->MaxWalkSpeed = 340.f; }
-	if (Input.bGrabPressed && ThrowIn <= 0.f) ThrowMirror();
-	if (Input.bCommandPressed) CommandPolice();
+	if (Input.bGrabPressed && GetCharacterMovement()->IsFalling()) Dive();
+	else if (Input.bGrabPressed) ThrowMirror();
+	// A tap points, so it counts when the button comes up. Held, it rallies instead.
+	RallyIn -= DeltaSeconds;
+	if (Input.bCommandPressed) CommandHeld = 0.0001f;
+	else if (CommandHeld > 0.f)
+	{
+		if (!Input.bCommand) { CommandHeld = 0.f; PointWhereAiming(); }
+		else if ((CommandHeld += DeltaSeconds) >= RB::RallyHold) { CommandHeld = 0.f; Rally(); }
+	}
 }
 
-void ARBHero1::ThrowMirror()
+void ARBHero1::Dive()
 {
-	ThrowIn = 1.f;
+	if (bDiving || Flight.bOut || !CanAct()) return;
+	bDiving = true;
 	FaceAim();
+	FVector Dir = AimDirection();
+	// Always down, however high he is looking.
+	Dir.Z = FMath::Min(Dir.Z, -0.45);
+	LaunchCharacter(Dir.GetSafeNormal() * 2600.0, true, true);
+	Say(TEXT("EAGLE DIVE!"));
+}
+
+void ARBHero1::OnHeavyLanding(float FallHeight)
+{
+	if (!bDiving) return;
+	bDiving = false;
+	RBCombat::Blast(GetWorld(), GetActorLocation() - FVector(0, 0, 60), 70.f, 280.f, this);
+}
+
+void ARBHero1::ThrowMirror(ARBCharacter* Foe)
+{
+	if (!CanAct() || !Flight.Throw()) return;
+	Smacked.Reset();
+	if (IsPlayed()) FaceAim();
 	Swipe();
-	ARBWorldFx* Fx = ARBWorldFx::Get(GetWorld());
-	// Skips from foe to foe, then punches whatever wall is left in its path.
-	FVector From = GetActorLocation();
-	FHitResult Hit;
-	const FVector First = AimPoint(3500.f, &Hit);
-	if (Fx) Fx->BeamSegment(From, First, 26.f, FLinearColor(0.75f, 0.97f, 1.f));
-	RBCombat::Blast(GetWorld(), First, 85.f, 150.f, this, (First - From).GetSafeNormal() * 500.0);
-	From = First;
-	TSet<const ARBCharacter*> Done;
-	for (int32 Skip = 0; Skip < 4; ++Skip)
+	FlyTo = Foe;
+	if (!Foe)
 	{
-		ARBCharacter* Next = nullptr;
-		double Best = FMath::Square(1200.0);
-		for (TActorIterator<ARBCharacter> It(GetWorld()); It; ++It)
-		{
-			const double Distance = FVector::DistSquared(It->GetActorLocation(), From);
-			if (!It->IsOut() && IsFoe(*It) && !Done.Contains(*It) && Distance < Best) { Best = Distance; Next = *It; }
-		}
-		if (!Next) break;
-		Done.Add(Next);
-		if (Fx) Fx->BeamSegment(From, Next->GetActorLocation(), 26.f, FLinearColor(0.75f, 0.97f, 1.f));
-		Next->TakeHit(26.f, (Next->GetActorLocation() - From).GetSafeNormal() * 700.0 + FVector(0, 0, 300), this);
-		From = Next->GetActorLocation();
+		// Pointing nearly at someone is good enough. Friends in the way do not matter.
+		FlyPoint = AimPoint(RB::FShieldFlight::Reach, nullptr, false);
+		FlyTo = AtCrosshair(RB::FShieldFlight::Reach, 0.985, 150.0, [this](const ARBCharacter* Who) { return IsFoe(Who); });
+	}
+	WindUp = 0.13f;
+	// From here on it moves through the city by itself.
+	Mirror->SetUsingAbsoluteLocation(true);
+	Mirror->SetUsingAbsoluteRotation(true);
+	// A touch bigger in the air, where it is small and quick.
+	Mirror->SetRelativeScale3D(FVector(1.3));
+}
+
+void ARBHero1::FlyMirror(float DeltaSeconds)
+{
+	if (WindUp > 0.f)
+	{
+		WindUp -= DeltaSeconds;
+		FVector Fist, Along;
+		GetFist(Fist, Along);
+		Mirror->SetWorldLocationAndRotation(Fist, GetActorRotation());
+		return;
+	}
+	ARBWorldFx* Fx = ARBWorldFx::Get(GetWorld());
+	const FVector Hand = GetActorLocation() + FVector(0, 0, 30), From = Mirror->GetComponentLocation();
+	const double Far = Flight.Step(DeltaSeconds);
+	// Whoever it was after may have been beaten by someone else on the way.
+	if (!Flight.bBack && FlyTo.IsValid() && FlyTo->IsOut()) Bounce();
+	if (!Flight.bBack && FlyTo.IsValid()) FlyPoint = FlyTo->GetActorLocation() + FVector(0, 0, 20);
+	const FVector Goal = Flight.bBack ? Hand : FlyPoint;
+	const FVector Way = (Goal - From).GetSafeNormal();
+	const bool bThere = FVector::Dist(From, Goal) <= Far + 40.0;
+	FVector To = bThere ? Goal : From + Way * Far;
+
+	bool bWall = false;
+	if (!Flight.bBack)
+	{
+		FHitResult Hit;
+		FCollisionQueryParams Params;
+		Params.AddIgnoredActor(this);
+		FCollisionObjectQueryParams Solid(ECC_WorldStatic);
+		Solid.AddObjectTypesToQuery(ECC_WorldDynamic);
+		Solid.AddObjectTypesToQuery(ECC_PhysicsBody);
+		// A little past the end, so a wall he aimed at counts as hit.
+		bWall = GetWorld()->SweepSingleByObjectType(Hit, From, To + Way * 30.0, FQuat::Identity, Solid, FCollisionShape::MakeSphere(20.f), Params);
+		if (bWall) To = Hit.Location;
+	}
+
+	// Anyone in the way gets it too, going out or coming home.
+	const int32 Before = Flight.Hits;
+	for (TActorIterator<ARBCharacter> It(GetWorld()); It; ++It)
+	{
+		if (It->IsOut() || !IsFoe(*It) || Smacked.Contains(*It)) continue;
+		if (FMath::PointDistToSegment(It->GetActorLocation(), From, To) < RB::FShieldFlight::Width + It->GetSimpleCollisionRadius()) SmackWith(*It, Way);
+	}
+
+	// Spinning, with the painted side tipped towards him so it can be seen all the way.
+	const FVector Side = (FVector(0, 0, 0.75) - (To - Hand).GetSafeNormal2D() * 0.65).GetSafeNormal();
+	Spin += 1500.f * DeltaSeconds;
+	Mirror->SetWorldLocationAndRotation(To, FRotationMatrix::MakeFromX(Side).ToQuat() * FQuat(FVector::ForwardVector, FMath::DegreesToRadians(Spin)));
+	if (Fx) Fx->Dust(From, 20.f, FLinearColor(0.75f, 0.9f, 1.f));
+
+	if (Flight.bBack)
+	{
+		if (!bThere) return;
+		Flight.Catch();
+		Mirror->SetUsingAbsoluteLocation(false);
+		Mirror->SetUsingAbsoluteRotation(false);
+		Mirror->SetRelativeScale3D(FVector::OneVector);
+		// Caught in front, then slung on his back.
+		Raised = 1.f;
+		return;
+	}
+	if (bWall)
+	{
+		// People have been dealt with above.
+		RBCombat::Blast(GetWorld(), To, 85.f, 150.f, this, Way * 500.0, false);
+		Flight.HitWall();
+		Bounce();
+	}
+	else if (Flight.Hits > Before || bThere) Bounce();
+}
+
+void ARBHero1::SmackWith(ARBCharacter* Foe, const FVector& Way)
+{
+	Smacked.Add(Foe);
+	const float Before = Foe->Health;
+	Foe->TakeHit(Flight.Hurt() * Damage(), Way.GetSafeNormal2D() * 700.0 + FVector(0, 0, 300), this);
+	Flight.Hit();
+	if (ARBWorldFx* Fx = ARBWorldFx::Get(GetWorld())) 
+	{
+		const FVector At = Foe->GetActorLocation() + FVector(0, 0, 30);
+		Fx->Dust(At, 45.f, FLinearColor(1.f, 0.86f, 0.35f));
+		if (Foe->Health < Before) Fx->Smack(At, Foe->IsOut() ? RB::EHit::Finish : RB::EHit::Heavy, this, Foe);
 	}
 }
 
-void ARBHero1::CommandPolice()
+void ARBHero1::Bounce()
 {
-	FHitResult Hit;
-	const FVector At = AimPoint(7000.f, &Hit);
-	ARBCharacter* Pointed = Cast<ARBCharacter>(Hit.GetActor());
-	ERBOrder Order = ERBOrder::HoldHere;
-	if (Pointed && IsFoe(Pointed)) Order = ERBOrder::Arrest;
-	else if (Pointed && Pointed->Team == ERBTeam::Civilian) Order = ERBOrder::Evacuate;
-
-	TArray<ARBNpc*> Officers;
-	for (TActorIterator<ARBNpc> It(GetWorld()); It; ++It) if (It->Team == ERBTeam::Police && !It->IsOut()) Officers.Add(*It);
-	Officers.Sort([&At](const ARBNpc& A, const ARBNpc& B) { return FVector::DistSquared(A.GetActorLocation(), At) < FVector::DistSquared(B.GetActorLocation(), At); });
-	const int32 Count = FMath::Min(6, Officers.Num());
-	for (int32 I = 0; I < Count; ++I)
+	FlyTo = nullptr;
+	if (Flight.bBack) return;
+	double Best = RB::FShieldFlight::SkipRange;
+	const FVector Now = Mirror->GetComponentLocation();
+	for (TActorIterator<ARBCharacter> It(GetWorld()); It; ++It)
 	{
-		const FVector Spot = At + FRotator(0, I * 60.0, 0).Vector() * 160.0;
-		Officers[I]->GiveOrder(Order, Spot, Pointed);
+		if (It->IsOut() || !IsFoe(*It) || Smacked.Contains(*It)) continue;
+		const double Away = FVector::Dist(It->GetActorLocation(), Now);
+		if (Away < Best) { Best = Away; FlyTo = *It; }
 	}
-	Say(Count == 0 ? TEXT("No officers left!") : Order == ERBOrder::Arrest ? TEXT("Officers, take them in!") : Order == ERBOrder::Evacuate ? TEXT("Officers, get people out!") : TEXT("Officers, hold that spot!"));
+	if (!FlyTo.IsValid()) Flight.TurnBack();
+}
+
+TArray<ARBNpc*> ARBHero1::Squad(const FVector& Near, bool bIdleOnly, double Range) const
+{
+	TArray<ARBNpc*> Officers;
+	for (TActorIterator<ARBNpc> It(GetWorld()); It; ++It)
+	{
+		if (It->Team != ERBTeam::Police || It->IsOut() || (bIdleOnly && It->GetOrder() != ERBOrder::Patrol)) continue;
+		if (FVector::Dist(It->GetActorLocation(), Near) < Range) Officers.Add(*It);
+	}
+	Officers.Sort([&Near](const ARBNpc& A, const ARBNpc& B) { return FVector::DistSquared(A.GetActorLocation(), Near) < FVector::DistSquared(B.GetActorLocation(), Near); });
+	if (Officers.Num() > RB::SquadSize) Officers.SetNum(RB::SquadSize);
+	return Officers;
+}
+
+void ARBHero1::PointWhereAiming()
+{
+	// Villains come first, whoever else is standing in the way.
+	if (ARBCharacter* Foe = AtCrosshair(9000.f, 0.994, 300.0, [this](const ARBCharacter* Who) { return IsFoe(Who); })) { CommandPolice(Foe->GetActorLocation(), Foe); return; }
+	FHitResult Hit;
+	FVector At = AimPoint(9000.f, &Hit, false);
+	// Pointing at the sky or a wall means the street below it.
+	if (!Hit.bBlockingHit || FMath::Abs(Hit.ImpactNormal.Z) < 0.5)
+	{
+		FHitResult Floor;
+		FCollisionQueryParams Params;
+		Params.AddIgnoredActor(this);
+		const FVector From = At + (Hit.bBlockingHit ? FVector(Hit.ImpactNormal) * 150.0 : FVector::ZeroVector);
+		if (GetWorld()->LineTraceSingleByObjectType(Floor, From, From - FVector(0, 0, 20000), FCollisionObjectQueryParams(ECC_WorldStatic), Params)) At = Floor.ImpactPoint;
+	}
+	CommandPolice(At, AtCrosshair(9000.f, 0.9985, 0.0, [](const ARBCharacter* Who) { return Who->Team == ERBTeam::Civilian; }));
+}
+
+void ARBHero1::CommandPolice(const FVector& At, ARBCharacter* Pointed)
+{
+	TArray<ARBNpc*> Officers = Squad(At, false, 1e9);
+	if (Officers.Num() == 0) { Say(TEXT("No officers left!")); return; }
+	const bool bFoe = Pointed && IsFoe(Pointed) && !Pointed->IsOut();
+	int32 Foes = 0;
+	for (TActorIterator<ARBCharacter> It(GetWorld()); It; ++It) if (!It->IsOut() && IsFoe(*It) && FVector::Dist(It->GetActorLocation(), At) < RB::AttackPoint) ++Foes;
+	// Someone just walking past needs no rescuing.
+	bool bRescue = false;
+	if (Pointed && Pointed->Team == ERBTeam::Civilian)
+	{
+		for (TActorIterator<ARBNpc> It(GetWorld()); It && !bRescue; ++It) bRescue = It->IsTrapped() && FVector::Dist(It->GetActorLocation(), Pointed->GetActorLocation()) < 2500.0;
+	}
+	UE_LOG(LogTemp, Log, TEXT("Order from %s looking %s: point %s, pointing at %s, %d villains near it"), *GetActorLocation().ToCompactString(), *AimDirection().Rotation().ToCompactString(),
+		*At.ToCompactString(), Pointed ? *Pointed->Title : TEXT("nobody"), Foes);
+	switch (RB::OrderFor(bFoe, bRescue, Foes))
+	{
+	case RB::ESquadOrder::Attack:
+		SendTo(bFoe ? Pointed->GetActorLocation() : At, Officers);
+		Say(TEXT("Officers, take them in!"));
+		break;
+	case RB::ESquadOrder::Evacuate:
+		for (ARBNpc* Officer : Officers) Officer->GiveOrder(ERBOrder::Evacuate, At, nullptr);
+		Say(TEXT("Officers, get people out!"));
+		break;
+	default:
+		for (int32 I = 0; I < Officers.Num(); ++I)
+		{
+			const RB::FSpot Spot = RB::HoldSpot(I, Officers.Num());
+			Officers[I]->GiveOrder(ERBOrder::HoldHere, At + FVector(Spot.X, Spot.Y, 0), nullptr, I);
+		}
+		PlantFlag(At);
+		Say(TEXT("Officers, hold that point!"));
+	}
+}
+
+// An attack on everyone around a place, shared out between the officers.
+void ARBHero1::SendTo(const FVector& At, TArray<ARBNpc*>& Officers)
+{
+	TArray<ARBCharacter*> Foes;
+	for (TActorIterator<ARBCharacter> It(GetWorld()); It; ++It) if (!It->IsOut() && IsFoe(*It) && FVector::Dist(It->GetActorLocation(), At) < RB::AttackArea) Foes.Add(*It);
+	Foes.Sort([&At](const ARBCharacter& A, const ARBCharacter& B) { return FVector::DistSquared(A.GetActorLocation(), At) < FVector::DistSquared(B.GetActorLocation(), At); });
+	for (int32 I = 0; I < Officers.Num(); ++I)
+	{
+		const int32 Which = RB::SuspectFor(I, Officers.Num(), Foes.Num());
+		Officers[I]->GiveOrder(ERBOrder::Attack, At, Which >= 0 ? Foes[Which] : nullptr, I);
+	}
+}
+
+// Everyone nearby falls in behind him. The cry also heals and strengthens officers and heroes, but not every time.
+void ARBHero1::Rally()
+{
+	TArray<ARBNpc*> Officers = Squad(GetActorLocation(), false, 1e9);
+	for (int32 I = 0; I < Officers.Num(); ++I) Officers[I]->GiveOrder(ERBOrder::Follow, GetActorLocation(), this, I);
+	FlagLeft = 0.f;
+	if (RallyIn > 0.f) { Say(TEXT("Officers, on me!")); return; }
+	RallyIn = RB::RallyRest;
+	for (TActorIterator<ARBCharacter> It(GetWorld()); It; ++It)
+	{
+		if ((It->Team == ERBTeam::Police || It->Team == ERBTeam::Hero) && FVector::Dist(It->GetActorLocation(), GetActorLocation()) < RB::RallyRange) It->Inspire(RB::RallyLasts, RB::RallyHeal);
+	}
+	if (ARBWorldFx* Fx = ARBWorldFx::Get(GetWorld())) Fx->Ring(GetActorLocation() - FVector(0, 0, 80), 600.f);
+	Say(TEXT("RALLY TO ME!"));
+}
+
+void ARBHero1::PlantFlag(const FVector& At)
+{
+	using namespace RBArt;
+	if (Flag) Discard(Flag);
+	Flag = Pivot(this, GetCapsuleComponent(), FVector::ZeroVector);
+	// It stays where it was planted while he walks away.
+	Flag->SetUsingAbsoluteLocation(true);
+	Flag->SetUsingAbsoluteRotation(true);
+	Flag->SetUsingAbsoluteScale(true);
+	Flag->SetWorldLocation(At);
+	Part(this, Flag, EShape::Cylinder, FVector(0, 0, 160), FVector(9, 9, 320), FLinearColor(0.75f, 0.78f, 0.82f));
+	Part(this, Flag, EShape::Cube, FVector(0, 52, 275), FVector(5, 100, 66), FLinearColor(0.02f, 0.13f, 0.72f));
+	Part(this, Flag, EShape::Sphere, FVector(0, 52, 275), FVector(12, 34, 34), FLinearColor(1.f, 0.7f, 0.12f));
+	FlagLeft = RB::HoldLasts;
 }
 
 void ARBHero1::PartnerMove()
@@ -895,9 +1160,27 @@ void ARBHero1::Companion(float DeltaSeconds)
 {
 	ThrowIn -= DeltaSeconds;
 	AssistLeft -= DeltaSeconds;
+	RallyIn -= DeltaSeconds;
+	CommandHeld = 0.f;
 	bMirror = false;
-	Mirror->SetVisibility(true, true);
-	Mirror->SetRelativeLocation(IsMirrorUp() ? FVector(66, 0, 84) : FVector(20, -58, 74));
+	// Someone else is being played, so he directs whichever officers have no orders yet.
+	LookOutIn -= DeltaSeconds;
+	if (LookOutIn <= 0.f)
+	{
+		LookOutIn = 4.f;
+		if (ARBCharacter* Foe = RBCombat::NearestFoe(this, 2200.f))
+		{
+			TArray<ARBNpc*> Officers = Squad(Foe->GetActorLocation(), true, 3000.0);
+			if (Officers.Num() > 0) { SendTo(Foe->GetActorLocation(), Officers); Say(TEXT("Officers, take them in!")); }
+		}
+	}
+	if (ThrowIn <= 0.f)
+	{
+		ThrowIn = 1.f;
+		ARBCharacter* Foe = RBCombat::NearestFoe(this, 1800.f);
+		// The last blow is left to the player.
+		if (Foe && Foe->Health > 40.f && FVector::Dist(Foe->GetActorLocation(), GetActorLocation()) > 400.0 && ShouldAssist(Foe)) { ThrowMirror(Foe); ThrowIn = 7.f; }
+	}
 	if (AssistLeft <= 0.f) Super::Companion(DeltaSeconds);
 }
 
@@ -909,7 +1192,7 @@ ARBKite::ARBKite()
 	BodyType = ERBBody::Slim;
 	Title = TEXT("KITE");
 	Blurb = TEXT("Solar beams from above");
-	Controls = TEXT("Hold LMB beam | R combo | Space up, Ctrl down | RMB dash | E sunburst | Q have Hero1 raise the shield, then beam it");
+	Controls = TEXT("Hold LMB beam | R combo | Space up, Ctrl down | RMB dash | E sunburst | Q have Captain Eagle raise the shield, then beam it");
 	RunSpeed = 850.f;
 	Look.Suit = FLinearColor(0.96f, 0.94f, 0.9f);
 	Look.Accent = FLinearColor(0.98f, 0.4f, 0.55f);
@@ -993,7 +1276,7 @@ void ARBKite::PartnerMove()
 	Leader->HoldMirrorFor(6.f);
 	const FVector Spot = GetActorLocation() + AimDirection().GetSafeNormal2D() * 700.0;
 	Leader->SetActorLocation(FVector(Spot.X, Spot.Y, GetActorLocation().Z + 50.0), true, nullptr, ETeleportType::TeleportPhysics);
-	Say(TEXT("Hero1: shield's up! (beam me)"));
+	Say(TEXT("Captain Eagle: shield's up! (beam me)"));
 }
 
 void ARBKite::Companion(float DeltaSeconds)

@@ -4,6 +4,7 @@
 #include "RBCharacter.h"
 #include "RBGrip.h"
 #include "Rules/RBLine.h"
+#include "Rules/RBShield.h"
 #include "RBHero.generated.h"
 
 class ARBNpc;
@@ -24,9 +25,17 @@ public:
 	virtual bool GoThrough(const ARBPortal* In, const FVector& Exit, double Yaw, const FVector& Velocity) override;
 
 	void Drive(const FRBInput& Input, float DeltaSeconds);
+	// Back on their feet at full health, with empty hands.
+	void Recover();
+	// What could keep them from acting, for the log.
+	FString Condition() const;
 	bool IsPlayed() const;
 	FVector AimDirection() const;
-	FVector AimPoint(float Range, FHitResult* OutHit = nullptr) const;
+	// Without bPeople, it looks past everyone to whatever is behind them.
+	FVector AimPoint(float Range, FHitResult* OutHit = nullptr, bool bPeople = true) const;
+	// Whoever fits and is nearest the crosshair, with no wall in between. They count when they are inside the
+	// cone (the cosine of how far off they may be), or within Slack of the line of sight, which is what matters up close.
+	ARBCharacter* AtCrosshair(float Range, double Cone, double Slack, TFunctionRef<bool(const ARBCharacter*)> Fits) const;
 
 	FString Controls;
 	FString Blurb;
@@ -141,7 +150,8 @@ private:
 	bool bHooked = false;
 };
 
-// The leader. Strong enough to lift cars, with a tall shield that blocks hits, bounces beams and can be thrown. Directs the police.
+// Captain Eagle, the leader. A fair fighter with a star shield that blocks hits, bounces beams and can be thrown or dived with.
+// Directs the police: attack or hold where he points, or rally to him.
 UCLASS()
 class ARBHero1 : public ARBHero
 {
@@ -149,21 +159,52 @@ class ARBHero1 : public ARBHero
 public:
 	ARBHero1();
 	virtual void Tick(float DeltaSeconds) override;
-	virtual bool IsMirrorUp() const override { return bMirror || AssistLeft > 0.f; }
+	virtual bool IsMirrorUp() const override { return !Flight.bOut && (bMirror || bDiving || AssistLeft > 0.f); }
 	virtual FVector MirrorDirection(const FVector& Incoming) const override;
 	virtual void TakeHit(float Amount, const FVector& Launch, AActor* Source, bool bBouncedBeam) override;
 	void HoldMirrorFor(float Seconds) { AssistLeft = Seconds; }
+	const RB::FShieldFlight& GetFlight() const { return Flight; }
+	bool IsDiving() const { return bDiving; }
 protected:
 	virtual void BuildBody() override;
 	virtual void UsePowers(const FRBInput& Input, float DeltaSeconds) override;
 	virtual void PartnerMove() override;
 	virtual void Companion(float DeltaSeconds) override;
+	virtual void OnHeavyLanding(float FallHeight) override;
 private:
-	void ThrowMirror();
-	void CommandPolice();
+	// Throws the shield at whoever is nearest the crosshair, or at Foe.
+	void ThrowMirror(ARBCharacter* Foe = nullptr);
+	void FlyMirror(float DeltaSeconds);
+	// The next villain it bounces to, or home if there is none.
+	void Bounce();
+	void SmackWith(ARBCharacter* Foe, const FVector& Way);
+	// Comes down shield first on whatever he is looking at.
+	void Dive();
+	// The nearest officers still on their feet, up to a squad.
+	TArray<ARBNpc*> Squad(const FVector& Near, bool bIdleOnly, double Range) const;
+	// Sends the nearest officers to a place, to do what the place calls for.
+	void CommandPolice(const FVector& At, ARBCharacter* Pointed);
+	void SendTo(const FVector& At, TArray<ARBNpc*>& Officers);
+	void PointWhereAiming();
+	void Rally();
+	void PlantFlag(const FVector& At);
 	UPROPERTY() TObjectPtr<USceneComponent> Mirror;
+	// Marks the point the police are holding.
+	UPROPERTY() TObjectPtr<USceneComponent> Flag;
+	float FlagLeft = 0.f;
+	float CommandHeld = 0.f;
+	float RallyIn = 0.f;
+	float LookOutIn = 0.f;
+	float OnBack = 46.f;
+	bool bDiving = false;
 	float Raised = 0.f;
-	float ThrowIn = 0.f;
+	RB::FShieldFlight Flight;
+	TWeakObjectPtr<ARBCharacter> FlyTo;
+	TArray<TWeakObjectPtr<ARBCharacter>> Smacked;
+	FVector FlyPoint = FVector::ZeroVector; // where it is headed when that is not a person
+	float Spin = 0.f;
+	float WindUp = 0.f; // the arm swings before the shield leaves it
+	float ThrowIn = 0.f; // before he throws again when someone else is being played
 	float AssistLeft = 0.f;
 	bool bMirror = false;
 };
