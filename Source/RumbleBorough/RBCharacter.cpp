@@ -153,7 +153,7 @@ void ARBCharacter::WearRigged(USkeletalMesh* Rigged, const FString& Package, flo
 		{
 			// The first color is set here too, in case the mesh lost its own when it was imported.
 			const FString Path = Pick > 0 ? Paint + FString::FromInt(Pick) : TEXT("/Game/Custom/M_") + DesignSlot();
-			if (!FPackageName::DoesPackageExist(Path)) UE_LOG(LogTemp, Warning, TEXT("No paint at %s"), *Path);
+			if (!FPackageName::DoesPackageExist(Path)) { UE_LOG(LogTemp, Warning, TEXT("No paint at %s"), *Path); }
 			else if (UMaterialInterface* Chosen = LoadObject<UMaterialInterface>(nullptr, *(Path + TEXT(".") + FPackageName::GetShortName(Path)))) Skin->SetMaterial(0, Chosen);
 		}
 	}
