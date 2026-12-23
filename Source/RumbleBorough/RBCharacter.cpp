@@ -327,10 +327,8 @@ bool ARBCharacter::Struck(const RB::FStrike& S, float Amount, const FVector& Lau
 	if (ARBWorldFx* Fx = ARBWorldFx::Get(GetWorld()))
 	{
 		const FVector At = GetActorLocation() - (GetActorLocation() - By->GetActorLocation()).GetSafeNormal2D() * GetCapsuleComponent()->GetScaledCapsuleRadius() + FVector(0, 0, 40);
-		static const TCHAR* Light[] = { TEXT("BIFF!"), TEXT("BOP!"), TEXT("SMACK!") };
-		static const TCHAR* Big[] = { TEXT("POW!"), TEXT("WHAM!"), TEXT("KABLAM!") };
 		Fx->Dust(At, S.bHeavy ? 70.f : 34.f, FLinearColor(1.f, 0.86f, 0.35f));
-		if (S.bHeavy || By->IsPlayerControlled()) Fx->Popup(S.bHeavy ? Big[FMath::RandRange(0, 2)] : Light[FMath::RandRange(0, 2)], At + FVector(0, 0, 70), S.bHeavy ? FLinearColor(1.f, 0.45f, 0.1f) : FLinearColor(1.f, 0.9f, 0.4f));
+		Fx->Smack(At, bOut ? RB::EHit::Finish : S.bHeavy ? RB::EHit::Heavy : RB::EHit::Light, By, this);
 		if (S.bHeavy) { Fx->Ring(At, 130.f); if (IsPlayerControlled() || By->IsPlayerControlled()) Fx->AddShake(0.28f); }
 	}
 	return true;
@@ -693,7 +691,7 @@ void ARBCharacter::NotifyHit(UPrimitiveComponent* MyComp, AActor* Other, UPrimit
 		if (FMath::Abs(HitNormal.Z) > 0.7) return; // landing on a roof is handled by Landed
 		const FVector Through = LastVelocity * 0.75;
 		Building->ApplyImpact(HitLocation, Speed * 0.08f * MassRatio, 170.f + Speed * 0.03f, LastVelocity * 0.3, HurledBy.IsValid() && HurledBy->Team == ERBTeam::Hero);
-		if (ARBWorldFx* Fx = ARBWorldFx::Get(GetWorld())) Fx->Popup(TEXT("KRUNCH!"), HitLocation, FLinearColor(1.f, 0.7f, 0.1f));
+		if (ARBWorldFx* Fx = ARBWorldFx::Get(GetWorld())) Fx->Smack(HitLocation, RB::EHit::Heavy, HurledBy.Get(), this, "KRUNCH!");
 		if (Team != ERBTeam::Hero) TakeHit(Speed * 0.012f, FVector::ZeroVector, HurledBy.Get());
 		LastVelocity = Through;
 		GetCharacterMovement()->Velocity = Through;
@@ -701,7 +699,13 @@ void ARBCharacter::NotifyHit(UPrimitiveComponent* MyComp, AActor* Other, UPrimit
 	else if (ARBCharacter* Victim = Cast<ARBCharacter>(Other))
 	{
 		ARBCharacter* Thrower = HurledBy.IsValid() ? HurledBy.Get() : this;
-		if (Thrower->IsFoe(Victim)) Victim->TakeHit(Speed * 0.02f, LastVelocity * 0.7, Thrower, true);
+		if (Thrower->IsFoe(Victim))
+		{
+			const float Before = Victim->Health;
+			Victim->TakeHit(Speed * 0.02f, LastVelocity * 0.7, Thrower, true);
+			ARBWorldFx* Fx = ARBWorldFx::Get(GetWorld());
+			if (Fx && Victim->Health < Before) Fx->Smack(HitLocation, Victim->IsOut() ? RB::EHit::Finish : RB::EHit::Heavy, Thrower, Victim);
+		}
 	}
 }
 
