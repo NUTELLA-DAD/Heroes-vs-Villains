@@ -47,6 +47,8 @@ void ARBGameMode::StartPlay()
 		Params.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AdjustIfPossibleButAlwaysSpawn;
 		Heroes.Add(World->SpawnActor<ARBHero>(Classes[I], FVector(-900 + (I % 6) * 200, 300 + (I / 6) * 180, 150), FRotator::ZeroRotator, Params));
 	}
+	// Teammates never block each other's way.
+	for (ARBHero* One : Heroes) for (ARBHero* Other : Heroes) if (One && Other && One != Other) One->MoveIgnoreActorAdd(Other);
 	Director = World->SpawnActor<ARBDirector>();
 	const bool bReel = ARBReel::IsRequested();
 	if (bReel) World->SpawnActor<ARBReel>();
@@ -291,7 +293,12 @@ void ARBHud::DrawHUD()
 		if (!One) continue;
 		const float X = (30.f + I * 205.f) * U, Y = H - 86.f * U;
 		DrawRect(Ink, X, Y, 200.f * U, 56.f * U);
-		DrawText(FString::Printf(TEXT("%d  %s"), I + 1, *One->Title), One == Hero ? Gold : Cream, X + 10.f * U, Y + 6.f * U, GEngine->GetLargeFont(), 0.95f * U * FMath::Min(1.f, 9.f / One->Title.Len()));
+		// Long names shrink just enough to stay clear of the stars.
+		const FString Name = FString::Printf(TEXT("%d  %s"), I + 1, *One->Title);
+		float Wide = 0.f, Tall = 0.f;
+		GetTextSize(Name, Wide, Tall, GEngine->GetLargeFont(), 0.95f * U);
+		const float Fit = FMath::Min(1.f, (184.f - One->Stars * 11.f) * U / FMath::Max(1.f, Wide));
+		DrawText(Name, One == Hero ? Gold : Cream, X + 10.f * U, Y + 6.f * U + Tall * (1.f - Fit) * 0.5f, GEngine->GetLargeFont(), 0.95f * U * Fit);
 		// Small gold squares, one per star; the engine font has no star shape.
 		for (int32 Star = 0; Star < One->Stars; ++Star) DrawRect(Gold, X + (188.f - Star * 11.f) * U, Y + 12.f * U, 8.f * U, 8.f * U);
 		DrawRect(One == Hero ? FLinearColor(0.35f, 0.9f, 0.45f) : FLinearColor(0.3f, 0.55f, 0.4f), X + 10.f * U, Y + 38.f * U, 180.f * U * One->Health / One->MaxHealth, 9.f * U);

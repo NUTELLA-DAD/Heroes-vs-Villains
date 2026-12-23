@@ -41,11 +41,13 @@ private:
 	TWeakObjectPtr<ARBHero> Star;
 	TArray<TWeakObjectPtr<ARBNpc>> Crew;
 	TArray<TWeakObjectPtr<ARBNpc>> Officers;
+	TWeakObjectPtr<ARBNpc> Bystander;
 	int32 ShieldHits = 0;
 	bool bCaught = false, bDived = false;
 	FVector Stage = FVector::ZeroVector;
 	FVector Look = FVector::ZeroVector;
 	int32 Scene = -1;
+	int32 Only = -1; // -ReelScene=4 plays just that scene, counting from 0
 	float Clock = 0.f;
 	float Before = 0.f;
 	float TapIn = 0.f;

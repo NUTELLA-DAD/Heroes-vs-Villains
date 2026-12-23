@@ -25,9 +25,17 @@ public:
 	virtual bool GoThrough(const ARBPortal* In, const FVector& Exit, double Yaw, const FVector& Velocity) override;
 
 	void Drive(const FRBInput& Input, float DeltaSeconds);
+	// Back on their feet at full health, with empty hands.
+	void Recover();
+	// What could keep them from acting, for the log.
+	FString Condition() const;
 	bool IsPlayed() const;
 	FVector AimDirection() const;
-	FVector AimPoint(float Range, FHitResult* OutHit = nullptr) const;
+	// Without bPeople, it looks past everyone to whatever is behind them.
+	FVector AimPoint(float Range, FHitResult* OutHit = nullptr, bool bPeople = true) const;
+	// Whoever fits and is nearest the crosshair, with no wall in between. They count when they are inside the
+	// cone (the cosine of how far off they may be), or within Slack of the line of sight, which is what matters up close.
+	ARBCharacter* AtCrosshair(float Range, double Cone, double Slack, TFunctionRef<bool(const ARBCharacter*)> Fits) const;
 
 	FString Controls;
 	FString Blurb;
@@ -176,6 +184,7 @@ private:
 	TArray<TWeakObjectPtr<ARBCharacter>> Smacked;
 	FVector FlyPoint = FVector::ZeroVector; // where it is headed when that is not a person
 	float Spin = 0.f;
+	float WindUp = 0.f; // the arm swings before the shield leaves it
 	float ThrowIn = 0.f; // before he throws again when someone else is being played
 	float AssistLeft = 0.f;
 	bool bMirror = false;
