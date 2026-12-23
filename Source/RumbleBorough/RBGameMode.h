@@ -9,6 +9,7 @@
 
 class ARBDirector;
 class ARBHero;
+class ARBWorldFx;
 
 UCLASS()
 class ARBGameMode : public AGameModeBase
@@ -49,6 +50,7 @@ public:
 	virtual void DrawHUD() override;
 
 private:
+	void DrawBubbles(const ARBWorldFx* Fx, float W, float H, float U);
 	void DrawFoes(const ARBHero* Hero, float W, float H, float U);
 	void Centred(const FString& Text, float X, float Y, float Scale, const FLinearColor& Color);
 };
