@@ -9,7 +9,8 @@ import unreal
 
 SOURCE = os.path.join(unreal.Paths.convert_relative_path_to_full(unreal.Paths.project_dir()), "Art", "Designs")
 TARGET = "/Game/Custom"
-HEIGHTS = {"Thug": 179, "Alien": 179, "Civilian": 179, "Officer": 179}
+HEIGHTS = {"Thug": 179, "Alien": 179, "Civilian": 179, "Officer": 179, "Hero1": 179}
+SHIELDS = ("Hero1",)  # designs that carry a shield, in a file of its own
 MOVES = ("Idle", "Walk", "Run", "Panic", "Wave", "Jump", "Fall", "Land", "Attack", "AttackB", "Guard", "Hit",
          "Lift", "Hold", "Throw", "Lower", "Scoop", "Cradle", "SetDown", "Held", "Cradled", "Rip", "Bat", "Swing", "Aim", "Shoot",
          "Stance", "Jab", "Cross", "Uppercut", "Kick", "Heavy", "Block", "BlockHit", "Dodge", "HitB", "Down", "GetUp")
@@ -41,6 +42,37 @@ def bring_in(path, skeleton=None):
     task.set_editor_property("save", True)
     task.set_editor_property("options", options)
     tools.import_asset_tasks([task])
+
+
+def bring_in_shield(name):
+    """A plain mesh in the same paint as its owner."""
+    options = unreal.FbxImportUI()
+    options.set_editor_property("automated_import_should_detect_type", False)
+    options.set_editor_property("import_as_skeletal", False)
+    options.set_editor_property("mesh_type_to_import", unreal.FBXImportType.FBXIT_STATIC_MESH)
+    options.set_editor_property("import_materials", False)
+    options.set_editor_property("import_textures", False)
+    task = unreal.AssetImportTask()
+    task.set_editor_property("filename", os.path.join(SOURCE, name + "_Shield.fbx"))
+    task.set_editor_property("destination_path", TARGET)
+    task.set_editor_property("destination_name", name + "_Shield")
+    task.set_editor_property("replace_existing", True)
+    task.set_editor_property("automated", True)
+    task.set_editor_property("save", True)
+    task.set_editor_property("options", options)
+    tools.import_asset_tasks([task])
+    mesh = unreal.EditorAssetLibrary.load_asset(f"{TARGET}/{name}_Shield")
+    if not isinstance(mesh, unreal.StaticMesh):
+        complain(f"{name}_Shield did not import as a static mesh")
+        return
+    mesh.set_material(0, unreal.EditorAssetLibrary.load_asset(f"{TARGET}/M_{name}"))
+    unreal.EditorAssetLibrary.save_loaded_asset(mesh)
+    box = mesh.get_bounding_box()
+    if not 70 < box.max.z - box.min.z < 90:
+        complain(f"{name}_Shield is {box.max.z - box.min.z:.0f} cm tall, expected about 76")
+    # The stud in the middle sticks out further than the back does.
+    if box.max.y < -box.min.y:
+        complain(f"{name}_Shield should face +Y")
 
 
 def bring_in_texture(name):
@@ -117,6 +149,8 @@ for name, height in HEIGHTS.items():
         complain(f"{name}_Color did not import as a texture")
     else:
         paint(mesh, name, texture)
+        if name in SHIELDS:
+            bring_in_shield(name)
     for move in MOVES:
         clip_name = f"{name}_{move}"
         bring_in(os.path.join(SOURCE, clip_name + ".fbx"), mesh.get_editor_property("skeleton"))

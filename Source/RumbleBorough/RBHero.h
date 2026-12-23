@@ -141,7 +141,8 @@ private:
 	bool bHooked = false;
 };
 
-// The leader. Strong enough to lift cars, with a tall shield that blocks hits, bounces beams and can be thrown. Directs the police.
+// Captain Eagle, the leader. A fair fighter with a star shield that blocks hits, bounces beams and can be thrown or dived with.
+// Directs the police: attack or hold where he points, or rally to him.
 UCLASS()
 class ARBHero1 : public ARBHero
 {
@@ -149,7 +150,7 @@ class ARBHero1 : public ARBHero
 public:
 	ARBHero1();
 	virtual void Tick(float DeltaSeconds) override;
-	virtual bool IsMirrorUp() const override { return bMirror || AssistLeft > 0.f; }
+	virtual bool IsMirrorUp() const override { return bMirror || bDiving || AssistLeft > 0.f; }
 	virtual FVector MirrorDirection(const FVector& Incoming) const override;
 	virtual void TakeHit(float Amount, const FVector& Launch, AActor* Source, bool bBouncedBeam) override;
 	void HoldMirrorFor(float Seconds) { AssistLeft = Seconds; }
@@ -158,10 +159,28 @@ protected:
 	virtual void UsePowers(const FRBInput& Input, float DeltaSeconds) override;
 	virtual void PartnerMove() override;
 	virtual void Companion(float DeltaSeconds) override;
+	virtual void OnHeavyLanding(float FallHeight) override;
 private:
 	void ThrowMirror();
-	void CommandPolice();
+	// Comes down shield first on whatever he is looking at.
+	void Dive();
+	// The nearest officers still on their feet, up to a squad.
+	TArray<ARBNpc*> Squad(const FVector& Near, bool bIdleOnly, double Range) const;
+	// Sends the nearest officers to a place, to do what the place calls for.
+	void CommandPolice(const FVector& At, ARBCharacter* Pointed);
+	void SendTo(const FVector& At, TArray<ARBNpc*>& Officers);
+	void PointWhereAiming();
+	void Rally();
+	void PlantFlag(const FVector& At);
 	UPROPERTY() TObjectPtr<USceneComponent> Mirror;
+	// Marks the point the police are holding.
+	UPROPERTY() TObjectPtr<USceneComponent> Flag;
+	float FlagLeft = 0.f;
+	float CommandHeld = 0.f;
+	float RallyIn = 0.f;
+	float LookOutIn = 0.f;
+	float OnBack = 46.f;
+	bool bDiving = false;
 	float Raised = 0.f;
 	float ThrowIn = 0.f;
 	float AssistLeft = 0.f;

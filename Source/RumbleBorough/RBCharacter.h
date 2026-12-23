@@ -120,6 +120,9 @@ public:
 	// Stars=4
 	UPROPERTY(Config) int32 Stars = 1;
 	float Damage() const;
+	// A leader's rallying cry: hits harder for a while, and gets some health back.
+	void Inspire(float Seconds, float Heal);
+	bool IsInspired() const { return InspiredLeft > 0.f; }
 	// A power anyone can be given, in place of their own if they have one. In DefaultGame.ini, e.g.
 	// [/Script/RumbleBorough.RBHero1]
 	// Gift=Ice
@@ -205,6 +208,7 @@ private:
 	float DownLeft = 0.f;
 	float RiseLeft = 0.f;
 	float ChainLeft = 0.f;
+	float InspiredLeft = 0.f;
 	float RestLeft = 0.f; // computer fighters pause between flurries
 	int32 BlowsBeforeRest = 3;
 	int32 BlowCount = 0;

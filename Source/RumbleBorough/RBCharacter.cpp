@@ -18,6 +18,7 @@
 #include "RBPortal.h"
 #include "RBWeapon.h"
 #include "RBWorldFx.h"
+#include "Rules/RBSquad.h"
 #include "Rules/RBStars.h"
 
 // Measured from Art/Bodies: height and the ground covered by one walk or run cycle, in centimetres.
@@ -31,7 +32,7 @@ static const FRBPlainBody PlainBodies[] = {
 	{ TEXT("Small"), 162.0, 85.f, 293.f }, { TEXT("Medium"), 179.0, 90.f, 308.f }, { TEXT("Slim"), 189.0, 110.f, 377.f }, { TEXT("Large"), 211.0, 104.f, 357.f } };
 
 // Finished designs from Art/Designs with their own skeletons, and the ground one of their walk or run cycles covers.
-static const FRBPlainBody Designs[] = { { TEXT("Thug"), 179.0, 93.f, 319.f }, { TEXT("Alien"), 179.0, 78.f, 270.f }, { TEXT("Civilian"), 179.0, 93.f, 318.f }, { TEXT("Officer"), 179.0, 90.f, 309.f } };
+static const FRBPlainBody Designs[] = { { TEXT("Thug"), 179.0, 93.f, 319.f }, { TEXT("Alien"), 179.0, 78.f, 270.f }, { TEXT("Civilian"), 179.0, 93.f, 318.f }, { TEXT("Officer"), 179.0, 90.f, 309.f }, { TEXT("Hero1"), 179.0, 87.f, 298.f } };
 static const FRBPlainBody* FindDesign(const FString& Name)
 {
 	for (const FRBPlainBody& Design : Designs) if (Name == Design.Name) return &Design;
@@ -455,7 +456,14 @@ void ARBCharacter::SetHeld(bool bInHeld, RB::EMove InHeldMove)
 }
 
 int32 ARBCharacter::Strength() const { return RB::RankOf(Stars).Strength + (Talent ? Talent->ExtraStrength() : 0); }
-float ARBCharacter::Damage() const { return RB::RankOf(Stars).Damage * (Talent ? Talent->Muscle() : 1.f); }
+float ARBCharacter::Damage() const { return RB::RankOf(Stars).Damage * (Talent ? Talent->Muscle() : 1.f) * (IsInspired() ? RB::RallyDamage : 1.f); }
+
+void ARBCharacter::Inspire(float Seconds, float Heal)
+{
+	if (IsOut()) return;
+	InspiredLeft = FMath::Max(InspiredLeft, Seconds);
+	Health = FMath::Min(MaxHealth, Health + MaxHealth * Heal);
+}
 
 void ARBCharacter::SetSize(float Scale, float Mass)
 {
@@ -709,6 +717,7 @@ void ARBCharacter::Tick(float DeltaSeconds)
 {
 	Super::Tick(DeltaSeconds);
 	StunTime = FMath::Max(0.f, StunTime - DeltaSeconds);
+	InspiredLeft = FMath::Max(0.f, InspiredLeft - DeltaSeconds);
 	// The cold slows everything they do, so it wears off by the clock on the wall rather than by theirs.
 	const bool bWasFrozen = IsFrozen();
 	Chill.Update(GetWorld()->GetDeltaSeconds());

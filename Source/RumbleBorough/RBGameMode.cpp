@@ -143,6 +143,7 @@ void ARBPlayerController::PlayerTick(float DeltaTime)
 	In.bHeavyPressed = Pressed(EKeys::V, EKeys::MiddleMouseButton);
 	In.bHelp = Down(EKeys::F, EKeys::Gamepad_FaceButton_Left);
 	In.bPartnerPressed = Pressed(EKeys::Q, EKeys::Gamepad_LeftShoulder);
+	In.bCommand = Down(EKeys::R, EKeys::Gamepad_FaceButton_Top);
 	In.bCommandPressed = Pressed(EKeys::R, EKeys::Gamepad_FaceButton_Top);
 	In.bLiftPressed = Pressed(EKeys::C, EKeys::Gamepad_RightThumbstick);
 	Hero->Drive(In, DeltaTime);
@@ -239,7 +240,7 @@ void ARBHud::DrawHUD()
 		if (!One) continue;
 		const float X = (30.f + I * 205.f) * U, Y = H - 86.f * U;
 		DrawRect(Ink, X, Y, 200.f * U, 56.f * U);
-		DrawText(FString::Printf(TEXT("%d  %s"), I + 1, *One->Title), One == Hero ? Gold : Cream, X + 10.f * U, Y + 6.f * U, GEngine->GetLargeFont(), 0.95f * U);
+		DrawText(FString::Printf(TEXT("%d  %s"), I + 1, *One->Title), One == Hero ? Gold : Cream, X + 10.f * U, Y + 6.f * U, GEngine->GetLargeFont(), 0.95f * U * FMath::Min(1.f, 9.f / One->Title.Len()));
 		// Small gold squares, one per star; the engine font has no star shape.
 		for (int32 Star = 0; Star < One->Stars; ++Star) DrawRect(Gold, X + (188.f - Star * 11.f) * U, Y + 12.f * U, 8.f * U, 8.f * U);
 		DrawRect(One == Hero ? FLinearColor(0.35f, 0.9f, 0.45f) : FLinearColor(0.3f, 0.55f, 0.4f), X + 10.f * U, Y + 38.f * U, 180.f * U * One->Health / One->MaxHealth, 9.f * U);
